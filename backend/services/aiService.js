@@ -85,7 +85,8 @@ function createAiService(configModule, options = {}) {
       model: configModule.getConfig().aiModel,
       contents: payload.parts,
       config: {
-        systemInstruction: SYSTEM_INSTRUCTION,
+        systemInstruction: buildSystemInstruction(currentConfig.appianVersion),
+        temperature: 0.1,
         responseMimeType: 'application/json',
         responseJsonSchema: RESPONSE_JSON_SCHEMA,
       },

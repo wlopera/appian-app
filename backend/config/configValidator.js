@@ -1,4 +1,5 @@
 const CANONICAL_KEYS = Object.freeze([
+  'appianVersion',
   'maxRequestsPerMinute',
   'autoTxtLineThreshold',
   'aiModel',
@@ -34,6 +35,7 @@ function validateApiKey(value, maxLength) {
 
 function buildValidators(bounds) {
   return {
+    appianVersion: (v) => validateText(v, bounds.appianVersionMaxLength || 20, 'appianVersion'),
     maxRequestsPerMinute: (v) => validateInteger(
       v, bounds.minRequestsPerMinute, bounds.maxRequestsPerMinute, 'maxRequestsPerMinute',
     ),

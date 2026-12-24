@@ -2,6 +2,7 @@
   "maxRequestsPerMinute": 8,
   "autoTxtLineThreshold": 150,
   "aiModel": "gemini-3.6-flash",
+  "appianVersion": "26.9",
   "apiKeyOverride": null,
   "ttsRate": 1.0,
   "rateLimitWindowSeconds": 60,

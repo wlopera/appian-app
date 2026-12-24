@@ -31,6 +31,7 @@ class ConfigModule {
 
   getConfig() {
     return {
+      appianVersion: this.settings.appianVersion || '26.9',
       maxRequestsPerMinute: this.settings.maxRequestsPerMinute,
       autoTxtLineThreshold: this.settings.autoTxtLineThreshold,
       aiModel: this.settings.aiModel,
@@ -90,7 +91,7 @@ class ConfigModule {
         return;
       }
       this.writeJson(this.secretsPath, { apiKeyOverride: value });
-      try { fs.chmodSync(this.secretsPath, 0o600); } catch {}
+      try { fs.chmodSync(this.secretsPath, 0o600); } catch { }
     } catch (error) {
       throw new Error(`No se pudo actualizar la clave de API: ${error.message}`);
     }
