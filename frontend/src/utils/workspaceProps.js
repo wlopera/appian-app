@@ -1,5 +1,5 @@
 export function buildWorkspaceProps({
-  input, ui, media, rateLimit, countdown, setInputField, setUiField, handleSubmit,
+  input, ui, media, rateLimit, countdown, setInputField, setUiField, handleSubmit, handleClearAll,
 }) {
   return {
     notice: ui.message || media.error,
@@ -15,6 +15,7 @@ export function buildWorkspaceProps({
     loading: ui.loading,
     countdown,
     onSubmit: handleSubmit,
+    onClear: handleClearAll,
     media,
     result: ui.result,
     rateLimit,

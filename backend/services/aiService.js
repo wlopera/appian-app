@@ -1,7 +1,8 @@
 const { GoogleGenAI } = require('@google/genai');
-const { SYSTEM_INSTRUCTION, RESPONSE_JSON_SCHEMA } = require('./aiInstructions');
+const { buildSystemInstruction, RESPONSE_JSON_SCHEMA } = require('./aiInstructions');
 const { validateSailOutput } = require('../utils/sailValidator');
 const { createPayloadCache, computeFingerprint } = require('../utils/payloadCache');
+const { addLog } = require('../utils/logger');
 
 const PROVIDER_ERROR_MESSAGE = 'No se pudo obtener una respuesta válida del proveedor de IA.';
 const MISSING_KEY_MESSAGE = 'No hay una clave de API de Gemini disponible.';
@@ -31,8 +32,9 @@ function parseStructuredResponse(raw, sailConfig) {
       return validateSailOutput(parsed, sailConfig);
     }
     throw new Error('Campos canónicos ausentes');
-  } catch {
-    throw new AiProviderError(0, PROVIDER_ERROR_MESSAGE, true);
+  } catch (err) {
+    addLog('WARN', 'PARSE_JSON', err.message, String(raw || '').slice(0, 150));
+    throw new AiProviderError(0, err.message || PROVIDER_ERROR_MESSAGE, true);
   }
 }
 
@@ -57,7 +59,7 @@ function toProviderError(error, aiConfig) {
       : (error.retryable ? aiConfig.providerErrorStatus : aiConfig.providerUnavailableStatus);
     return new AiProviderError(status, error.message, error.retryable);
   }
-  if (error && (error.status === 401 || error.status === 403)) {
+  if (error && (error.status === 401 || error.status === 403 || error.status === 429)) {
     return new AiProviderError(aiConfig.providerUnavailableStatus, PROVIDER_ERROR_MESSAGE, false);
   }
   return new AiProviderError(aiConfig.providerErrorStatus, PROVIDER_ERROR_MESSAGE, true);
@@ -80,9 +82,21 @@ function createAiService(configModule, options = {}) {
         MISSING_KEY_MESSAGE,
       );
     }
+    const currentConfig = configModule.getConfig();
     const client = getClient(apiKey);
+    const hasImage = payload.parts.some((p) => p.inlineData);
+    const meta = [
+      `Modelo: ${currentConfig.aiModel}`,
+      `Appian: v${currentConfig.appianVersion}`,
+      'Temp: 0.1',
+      `Modo: ${payload.usedAutoTxt ? 'Auto-TXT' : 'Texto'}`,
+      `Imagen: ${hasImage ? 'Sí' : 'No'}`,
+      `Partes: ${payload.parts.length}`,
+    ].join(' | ');
+    addLog('INFO', 'GEMINI_REQ', 'Enviando petición a Gemini', meta);
+
     const response = await client.models.generateContent({
-      model: configModule.getConfig().aiModel,
+      model: currentConfig.aiModel,
       contents: payload.parts,
       config: {
         systemInstruction: buildSystemInstruction(currentConfig.appianVersion),
@@ -97,7 +111,10 @@ function createAiService(configModule, options = {}) {
   async function generate(payload) {
     const key = computeFingerprint(payload.parts);
     const cached = cache ? cache.get(key) : null;
-    if (cached) return cached;
+    if (cached) {
+      addLog('INFO', 'CACHE', 'Respuesta servida desde caché local (0 cuota consumida)');
+      return cached;
+    }
     let lastError;
     for (let attempt = 0; attempt < maxAttempts; attempt += 1) {
       try {
@@ -105,6 +122,8 @@ function createAiService(configModule, options = {}) {
         if (cache) cache.set(key, result);
         return result;
       } catch (error) {
+        console.error('[Gemini API Error]:', error?.status || '', error?.message || error);
+        addLog('ERROR', 'GEMINI', error?.message || 'Error en proveedor IA', `Status: ${error?.status || 'N/A'}`);
         lastError = toProviderError(error, aiConfig);
         if (!lastError.retryable) break;
         if (attempt < maxAttempts - 1) await wait(backoffMs(aiConfig, attempt));

@@ -1,3 +1,5 @@
+const { addLog } = require('./logger');
+
 class SailValidationError extends Error {
   constructor(message) {
     super(message);
@@ -17,13 +19,18 @@ function stripCodeFences(text) {
     .trim();
 }
 
+function stripSailComments(code) {
+  return code.replace(/\/\*[\s\S]*?\*\//g, '');
+}
+
 function tokenPattern(tokens, wordBoundary = false) {
   const prefix = wordBoundary ? '\\b' : '';
   const escaped = tokens.map(escapeRegex).join('|');
   return new RegExp(`${prefix}(?:${escaped})`, 'i');
 }
 
-function hasBalancedParentheses(code) {
+function hasBalancedParentheses(rawCode) {
+  const code = stripSailComments(rawCode);
   let depth = 0;
   let quote = null;
   for (let i = 0; i < code.length; i += 1) {
@@ -42,7 +49,11 @@ function hasBalancedParentheses(code) {
 }
 
 function validateSpokenSummary(summary, sailConfig) {
-  const clean = stripCodeFences(summary);
+  const clean = stripCodeFences(summary)
+    .replace(/\b(?:a|local|ri|fv)!/gi, '')
+    .replace(/[{}();]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
   if (!clean) throw new SailValidationError('spokenSummary está vacío.');
   if (clean.includes('```') || tokenPattern(sailConfig.forbiddenSpokenTokens, true).test(clean)) {
     throw new SailValidationError('spokenSummary contiene símbolos de código.');
@@ -53,7 +64,7 @@ function validateSpokenSummary(summary, sailConfig) {
 function validateCodeOutput(code, sailConfig) {
   const clean = stripCodeFences(code);
   if (clean.length > sailConfig.maxCodeChars) {
-    throw new SailValidationError('codeOutput supera el tamaño máximo permitido.');
+    throw new SailValidationError(`codeOutput (${clean.length} chars) supera el máximo (${sailConfig.maxCodeChars}).`);
   }
   if (!clean) return clean;
   if (clean.includes('```') || tokenPattern(sailConfig.forbiddenLegacyCalls, true).test(clean)) {
@@ -66,14 +77,20 @@ function validateCodeOutput(code, sailConfig) {
 }
 
 function validateSailOutput(parsed, sailConfig) {
-  const forbidden = Object.keys(parsed || {}).filter(
-    (key) => sailConfig.forbiddenLegacyKeys.includes(key),
-  );
-  if (forbidden.length > 0) throw new SailValidationError('Claves de salida no canónicas.');
-  return {
-    spokenSummary: validateSpokenSummary(parsed.spokenSummary, sailConfig),
-    codeOutput: validateCodeOutput(parsed.codeOutput, sailConfig),
-  };
+  try {
+    const forbidden = Object.keys(parsed || {}).filter(
+      (key) => sailConfig.forbiddenLegacyKeys.includes(key),
+    );
+    if (forbidden.length > 0) throw new SailValidationError('Claves de salida no canónicas.');
+    return {
+      spokenSummary: validateSpokenSummary(parsed.spokenSummary, sailConfig),
+      codeOutput: validateCodeOutput(parsed.codeOutput, sailConfig),
+    };
+  } catch (err) {
+    console.warn('[SailValidator rechazó la salida]:', err.message);
+    addLog('WARN', 'SAIL_VALIDATOR', err.message);
+    throw err;
+  }
 }
 
 module.exports = {

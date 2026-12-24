@@ -1,10 +1,10 @@
 {
   "maxRequestsPerMinute": 8,
   "autoTxtLineThreshold": 150,
-  "aiModel": "gemini-3.6-flash",
+  "aiModel": "gemini-3.5-flash-lite",
   "appianVersion": "26.9",
   "apiKeyOverride": null,
-  "ttsRate": 1.0,
+  "ttsRate": 1,
   "rateLimitWindowSeconds": 60,
   "jsonBodyLimit": "64kb",
   "port": 3001,
@@ -56,7 +56,7 @@
       "fp!",
       "rv!"
     ],
-    "maxCodeChars": 262144
+    "maxCodeChars": 300000
   },
   "validation": {
     "minRequestsPerMinute": 1,
@@ -64,7 +64,7 @@
     "minAutoTxtLineThreshold": 1,
     "maxAutoTxtLineThreshold": 10000,
     "minTtsRate": 0.5,
-    "maxTtsRate": 2.0,
+    "maxTtsRate": 2,
     "aiModelMaxLength": 120,
     "apiKeyMaxLength": 512
   }

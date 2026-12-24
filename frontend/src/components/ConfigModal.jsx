@@ -1,14 +1,22 @@
 import { useState } from 'react';
 import { FORM, TIMING } from '../config/uiConfig';
 import { updateConfig } from '../services/apiService';
+import EditableSelect from './EditableSelect';
 
 const APPIAN_VERSIONS = ['26.9', '26.3', '26.2', '26.1', '25.4', '25.3', '25.2', '25.1', '24.4'];
+const GEMINI_MODELS = [
+  'gemini-3.5-flash-lite',
+  'gemini-3.1-flash-lite',
+  'gemini-3.8-flash',
+  'gemini-3.6-flash',
+  'gemini-2.5-flash',
+];
 
 const EMPTY_FORM = {
   appianVersion: '26.9',
   maxRequestsPerMinute: FORM.minRpm,
   autoTxtLineThreshold: FORM.minAutoTxtLines,
-  aiModel: '',
+  aiModel: 'gemini-3.5-flash-lite',
   ttsRate: FORM.minTtsRate,
   apiKeyOverride: '',
 };
@@ -19,7 +27,7 @@ function toFormState(config) {
       appianVersion: config.appianVersion || '26.9',
       maxRequestsPerMinute: config.maxRequestsPerMinute,
       autoTxtLineThreshold: config.autoTxtLineThreshold,
-      aiModel: config.aiModel || '',
+      aiModel: config.aiModel || 'gemini-3.5-flash-lite',
       ttsRate: config.ttsRate,
       apiKeyOverride: '',
     }
@@ -69,16 +77,10 @@ export default function ConfigModal({ config, onClose, onSaved }) {
       <div className="w-full max-w-md rounded-xl border border-slate-700 bg-slate-900 p-6 shadow-2xl">
         <h2 className="mb-4 text-lg font-semibold text-slate-100">Ajustes</h2>
         <div className="space-y-3">
-          <label className="block text-sm">
-            <span className="mb-1 block text-slate-300">Versión de Appian (selecciona o escribe)</span>
-            <input type="text" list="appian-versions" value={form.appianVersion} onChange={(e) => change('appianVersion', e.target.value)} placeholder="Ej. 26.9" className="w-full rounded-lg border border-slate-700 bg-slate-800 px-3 py-2 text-slate-100" />
-            <datalist id="appian-versions">
-              {APPIAN_VERSIONS.map((ver) => <option key={ver} value={ver} />)}
-            </datalist>
-          </label>
+          <EditableSelect label="Versión de Appian (selecciona o escribe)" value={form.appianVersion} options={APPIAN_VERSIONS} placeholder="Ej. 26.9" onChange={(v) => change('appianVersion', v)} />
+          <EditableSelect label="Modelo Gemini (selecciona o escribe)" value={form.aiModel} options={GEMINI_MODELS} placeholder="Ej. gemini-3.5-flash-lite" onChange={(v) => change('aiModel', v)} />
           <NumberField label="Peticiones por minuto" value={form.maxRequestsPerMinute} min={FORM.minRpm} max={FORM.maxRpm} onChange={(v) => change('maxRequestsPerMinute', v)} />
           <NumberField label="Umbral Auto-TXT (líneas)" value={form.autoTxtLineThreshold} min={FORM.minAutoTxtLines} max={FORM.maxAutoTxtLines} onChange={(v) => change('autoTxtLineThreshold', v)} />
-          <TextField label="Modelo Gemini" value={form.aiModel} maxLength={FORM.aiModelMaxLength} onChange={(v) => change('aiModel', v)} />
           <NumberField label="Velocidad TTS" value={form.ttsRate} min={FORM.minTtsRate} max={FORM.maxTtsRate} step={FORM.ttsRateStep} onChange={(v) => change('ttsRate', v)} />
           <TextField label="Clave API Gemini (solo escritura)" type="password" value={form.apiKeyOverride} onChange={(v) => change('apiKeyOverride', v)} />
         </div>

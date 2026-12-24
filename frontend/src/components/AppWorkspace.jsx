@@ -5,7 +5,7 @@ import OutputPanel from './OutputPanel';
 export default function AppWorkspace({
   notice, config, prompt, onPromptChange, autoTxtManual, onAutoTxtManualChange,
   autoTxtFile, onAutoTxtFileChange, imageFile, onImageFileChange,
-  loading, countdown, onSubmit, media, result, rateLimit,
+  loading, countdown, onSubmit, onClear, media, result, rateLimit,
   modalOpen, onCloseModal, onSavedConfig,
 }) {
   return (
@@ -29,6 +29,7 @@ export default function AppWorkspace({
           isLoading={loading}
           countdown={countdown}
           onSubmit={onSubmit}
+          onClear={onClear}
           media={media}
         />
         <OutputPanel result={result} media={media} rateLimit={rateLimit} />
