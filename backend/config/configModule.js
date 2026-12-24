@@ -1,0 +1,100 @@
+const fs = require('node:fs');
+const path = require('node:path');
+const { validateConfigPatch } = require('./configValidator');
+
+class ConfigModule {
+  constructor(options = {}) {
+    this.configPath = options.configPath
+      || process.env.APPCONFIG_PATH
+      || path.join(__dirname, 'appConfig.json');
+    this.secretsPath = options.secretsPath
+      || process.env.APP_SECRETS_PATH
+      || path.join(__dirname, '.secrets.json');
+    this.settings = this.readJson(this.configPath);
+  }
+
+  readJson(filePath) {
+    try {
+      return JSON.parse(fs.readFileSync(filePath, 'utf8'));
+    } catch (error) {
+      throw new Error(`No se pudo leer la configuración: ${error.message}`);
+    }
+  }
+
+  writeJson(filePath, data) {
+    try {
+      fs.writeFileSync(filePath, `${JSON.stringify(data, null, 2)}\n`, 'utf8');
+    } catch (error) {
+      throw new Error(`No se pudo guardar la configuración: ${error.message}`);
+    }
+  }
+
+  getConfig() {
+    return {
+      maxRequestsPerMinute: this.settings.maxRequestsPerMinute,
+      autoTxtLineThreshold: this.settings.autoTxtLineThreshold,
+      aiModel: this.settings.aiModel,
+      apiKeyOverride: null,
+      ttsRate: this.settings.ttsRate,
+    };
+  }
+
+  getRateLimitWindowSeconds() {
+    return this.settings.rateLimitWindowSeconds;
+  }
+
+  getJsonBodyLimit() {
+    return this.settings.jsonBodyLimit;
+  }
+
+  getUploadsConfig() {
+    return this.settings.uploads;
+  }
+
+  getAiConfig() {
+    return this.settings.ai;
+  }
+
+  getCacheConfig() {
+    return this.settings.cache;
+  }
+
+  getSailConfig() {
+    return this.settings.sail;
+  }
+
+  getPort() {
+    return Number(process.env.PORT) || this.settings.port;
+  }
+
+  getApiKey() {
+    if (!fs.existsSync(this.secretsPath)) return process.env.GEMINI_API_KEY || null;
+    const secrets = this.readJson(this.secretsPath);
+    return secrets.apiKeyOverride || process.env.GEMINI_API_KEY || null;
+  }
+
+  updateConfig(partialData) {
+    const patch = validateConfigPatch(partialData, this.settings);
+    const { apiKeyOverride, ...canonicalPatch } = patch;
+    const next = { ...this.settings, ...canonicalPatch, apiKeyOverride: null };
+    this.writeJson(this.configPath, next);
+    if (apiKeyOverride !== undefined) this.saveSecret(apiKeyOverride);
+    this.settings = this.readJson(this.configPath);
+    return this.getConfig();
+  }
+
+  saveSecret(value) {
+    try {
+      if (value === null) {
+        if (fs.existsSync(this.secretsPath)) fs.unlinkSync(this.secretsPath);
+        return;
+      }
+      this.writeJson(this.secretsPath, { apiKeyOverride: value });
+      try { fs.chmodSync(this.secretsPath, 0o600); } catch {}
+    } catch (error) {
+      throw new Error(`No se pudo actualizar la clave de API: ${error.message}`);
+    }
+  }
+}
+
+module.exports = { ConfigModule };

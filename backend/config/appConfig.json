@@ -1,0 +1,70 @@
+{
+  "maxRequestsPerMinute": 8,
+  "autoTxtLineThreshold": 150,
+  "aiModel": "gemini-3.6-flash",
+  "apiKeyOverride": null,
+  "ttsRate": 1.0,
+  "rateLimitWindowSeconds": 60,
+  "jsonBodyLimit": "64kb",
+  "port": 3001,
+  "uploads": {
+    "maxTextBytes": 1048576,
+    "maxFileBytes": 2097152,
+    "maxImageBytes": 2097152,
+    "maxFiles": 2,
+    "maxFields": 8,
+    "allowedTextMimeTypes": [
+      "text/plain",
+      "application/octet-stream"
+    ],
+    "allowedImageMimeTypes": [
+      "image/png",
+      "image/jpeg",
+      "image/webp",
+      "image/gif"
+    ],
+    "autoTxtFilename": "payload.txt",
+    "autoTxtMimeType": "text/plain"
+  },
+  "ai": {
+    "retryAttempts": 1,
+    "retryBackoffMs": 350,
+    "retryBackoffFactor": 2,
+    "maxRetryBackoffMs": 5000,
+    "providerErrorStatus": 502,
+    "providerUnavailableStatus": 503
+  },
+  "cache": {
+    "enabled": true,
+    "maxEntries": 64,
+    "ttlSeconds": 300
+  },
+  "sail": {
+    "forbiddenLegacyCalls": [
+      "load(",
+      "with("
+    ],
+    "forbiddenLegacyKeys": [
+      "explicacion_hablada",
+      "codigo_appian"
+    ],
+    "forbiddenSpokenTokens": [
+      "a!",
+      "local!",
+      "ri!",
+      "fp!",
+      "rv!"
+    ],
+    "maxCodeChars": 262144
+  },
+  "validation": {
+    "minRequestsPerMinute": 1,
+    "maxRequestsPerMinute": 120,
+    "minAutoTxtLineThreshold": 1,
+    "maxAutoTxtLineThreshold": 10000,
+    "minTtsRate": 0.5,
+    "maxTtsRate": 2.0,
+    "aiModelMaxLength": 120,
+    "apiKeyMaxLength": 512
+  }
+}
