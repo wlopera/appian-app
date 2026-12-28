@@ -5,8 +5,8 @@ import OutputPanel from './OutputPanel';
 export default function AppWorkspace({
   notice, config, prompt, onPromptChange,
   autoTxtFile, onAutoTxtFileChange, imageFile, onImageFileChange,
-  debugContext, onStartDebug, onCancelDebug,
-  loading, countdown, onSubmit, onClear, media, result, meta, rateLimit,
+  debugContext, onDebugDocReferenceChange, onStartDebug, onCancelDebug,
+  loading, countdown, onSubmit, onCancelRequest, onClear, media, result, meta, rateLimit,
   modalOpen, onCloseModal, onSavedConfig,
 }) {
   const isQuotaNotice = countdown > 0;
@@ -33,9 +33,11 @@ export default function AppWorkspace({
           isLoading={loading}
           countdown={countdown}
           onSubmit={onSubmit}
+          onCancelRequest={onCancelRequest}
           onClear={onClear}
           media={media}
           debugContext={debugContext}
+          onDebugDocReferenceChange={onDebugDocReferenceChange}
           onCancelDebug={onCancelDebug}
         />
         <OutputPanel

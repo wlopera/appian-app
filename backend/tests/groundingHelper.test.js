@@ -110,3 +110,15 @@ test('buildGroundingTrace resuelve los cuatro modos canónicos', () => {
   const open = buildGroundingTrace({ currentConfig: openCfg, generateConfig: { tools: [{ googleSearch: {} }] }, payload: {} });
   assert.equal(open.mode, 'official_search_open');
 });
+
+test('shouldUseGoogleSearch prioriza texto Designer suficiente sobre googleSearch', () => {
+  const designerSummary = 'a!cardLayout contents, link, height, style\ncontents (Any Type): Components displayed inside the card.';
+  const shortSummary = 'a!cardLayout contents';
+  assert.equal(shouldUseGoogleSearch(BASE_CONFIG, { mode: 'debug', debugReferenceSummary: designerSummary, urlFallbackRequired: true }), false);
+  assert.equal(shouldUseGoogleSearch(BASE_CONFIG, { mode: 'debug', debugReferenceSummary: designerSummary, urlExtractionStatus: 'none' }), false);
+  assert.equal(shouldUseGoogleSearch(BASE_CONFIG, { mode: 'debug', debugReferenceSummary: designerSummary, debugReference: { hasDesignerText: false }, urlFallbackRequired: true }), true);
+  assert.equal(shouldUseGoogleSearch(BASE_CONFIG, { mode: 'debug', debugReferenceSummary: shortSummary, urlFallbackRequired: true }), true);
+  assert.equal(shouldUseGoogleSearch(BASE_CONFIG, { mode: 'debug', debugReferenceSummary: designerSummary, detectedUrl: 'https://docs.appian.com/a', urlFallbackRequired: true }), true);
+  assert.equal(shouldUseGoogleSearch(BASE_CONFIG, { mode: 'generate', prompt: 'a!cardLayout', debugReferenceSummary: designerSummary }), true);
+  assert.equal(shouldUseGoogleSearch(BASE_CONFIG, { mode: 'debug', debugReferenceSummary: shortSummary, urlFallbackRequired: true }, { minContentChars: 10 }), false);
+});

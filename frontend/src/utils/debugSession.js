@@ -1,5 +1,8 @@
 import { PROCESS_MODES, URL_STATUS_BADGES } from '../config/uiConfig.js';
 
+const DEBUG_REF_URL_PATTERN = /\bhttps?:\/\/[^\s"'<>)\]]+/i;
+const DEBUG_REF_SIGNATURE_PATTERN = /\ba![a-z][a-z0-9_]*/i;
+
 export function createDebugContext(result, currentDebugContext = null) {
   if (!result?.codeOutput) return null;
   if (currentDebugContext && currentDebugContext.previousCode === result.codeOutput) {
@@ -10,16 +13,37 @@ export function createDebugContext(result, currentDebugContext = null) {
     previousCode: result.codeOutput,
     previousExplanation: result.spokenSummary || '',
     iteration,
+    docReference: '',
+  };
+}
+
+export function updateDebugDocReference(debugContext, value) {
+  if (!debugContext) return null;
+  return {
+    ...debugContext,
+    docReference: typeof value === 'string' ? value : '',
+  };
+}
+
+export function detectDebugReferenceSignals(docReference) {
+  const text = typeof docReference === 'string' ? docReference : '';
+  return {
+    hasUrl: DEBUG_REF_URL_PATTERN.test(text),
+    hasSignature: DEBUG_REF_SIGNATURE_PATTERN.test(text),
   };
 }
 
 export function buildSubmissionPayload(input, debugContext) {
   if (debugContext?.previousCode) {
-    return {
+    const payload = {
       ...input,
       mode: PROCESS_MODES.debug,
       previousCode: debugContext.previousCode,
     };
+    if (typeof debugContext.docReference === 'string' && debugContext.docReference.trim()) {
+      payload.debugDocReference = debugContext.docReference;
+    }
+    return payload;
   }
   return {
     ...input,

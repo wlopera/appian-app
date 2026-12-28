@@ -1,6 +1,6 @@
 export function buildWorkspaceProps({
   input, ui, debugContext, media, rateLimit, countdown,
-  setInputField, setUiField, handleSubmit, handleClearAll, startDebugMode, cancelDebugMode,
+  setInputField, setUiField, setDebugDocReference, handleSubmit, handleClearAll, startDebugMode, cancelDebugMode, cancelRequest,
 }) {
   return {
     notice: ui.message || media.error,
@@ -12,11 +12,13 @@ export function buildWorkspaceProps({
     imageFile: input.imageFile,
     onImageFileChange: (value) => setInputField('imageFile', value),
     debugContext,
+    onDebugDocReferenceChange: setDebugDocReference,
     onStartDebug: startDebugMode,
     onCancelDebug: cancelDebugMode,
     loading: ui.loading,
     countdown,
     onSubmit: handleSubmit,
+    onCancelRequest: cancelRequest,
     onClear: handleClearAll,
     media,
     result: ui.result,

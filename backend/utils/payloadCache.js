@@ -21,14 +21,20 @@ function normalizeOfficialDocsForKey(officialDocs) {
 
 function buildPayloadFingerprint(payload = {}, config = {}) {
   const version = typeof config.appianVersion === 'string' ? config.appianVersion.trim() : '';
-  return computeFingerprint({
+  const isDebug = payload.mode === 'debug';
+  const key = {
     aiModel: config.aiModel || null,
     appianVersion: version || 'auto',
     officialDocs: normalizeOfficialDocsForKey(config.officialDocs),
     mode: payload.mode || 'generate',
-    previousCode: payload.mode === 'debug' ? (payload.previousCode || null) : null,
+    previousCode: isDebug ? (payload.previousCode || null) : null,
     parts: payload.parts || [],
-  });
+  };
+  if (isDebug) {
+    const ref = typeof payload.debugDocReference === 'string' ? payload.debugDocReference.trim() : '';
+    key.debugDocReference = ref || null;
+  }
+  return computeFingerprint(key);
 }
 
 function createPayloadCache(configModule, clock = () => Date.now()) {

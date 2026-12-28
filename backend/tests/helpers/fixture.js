@@ -27,6 +27,7 @@ function createFixture(options = {}) {
     aiService: options.aiService,
     aiServiceOptions: options.aiServiceOptions,
     urlExtractor: options.urlExtractor,
+    debugReferenceProcessor: options.debugReferenceProcessor,
   });
   return {
     configPath,

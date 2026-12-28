@@ -1,0 +1,15 @@
+---
+name: debug-docs-param-audit
+description: Invariantes de referencia de documentación en Modo Depurar, prioridad Designer sobre googleSearch y auditoría quirúrgica de parámetros SAIL.
+---
+
+# Skill: Referencia de Documentación y Auditoría de Parámetros (Modo Depurar)
+
+Aplica estos invariantes al tocar `debugReferenceProcessor.js`, `debugDocReference`, `DebugReferenceInput.jsx` o el flujo de auditoría en `mode: "debug"`:
+
+1. **Aislamiento de modo y entrada:** `debugDocReference` solo aplica cuando `mode === "debug"`. Si llega con `mode !== "debug"`, ignorar silenciosamente (sin HTTP `400`, sin entrar en `usedAutoTxt`, huella SHA-256 ni contexto de IA). `maxTextBytes` (`1 MB`) valida la suma combinada `prompt + previousCode + debugDocReference`.
+2. **Orden del pipeline (cero red en normalizer):** `payloadNormalizer.js` permanece 100% síncrono y sin llamadas de red. `debugReferenceProcessor.js` se ejecuta **después** de un *cache miss* de `payloadCache.js` (que hashea `debugDocReference` normalizado solo en `mode: "debug"`) y después de `rateLimiter.js`, en el mismo tramo de red que `urlExtractor.js`.
+3. **Extracción, límites y prioridad Designer:** no añadir campos nuevos a `backend/config/appConfig.json`; reutilizar `maxTextBytes`, `urlMaxChars`, `urlMinContentChars` y `officialDocs`. Procesar máximo las **2 primeras URLs válidas** (`MAX_DEBUG_REF_URLS = 2`, deduplicadas contra `prompt`) bajo `urlSecurity.js`, `urlExtractor.js` y `appianDocCleaner.js`. Priorizar el texto de Designer sobre el HTML al recortar a `urlMaxChars`. Si `prompt` no tiene URLs pero `debugDocReference` sí, reflejar en `meta.urlExtractionStatus`. Si el texto de Designer alcanza `urlMinContentChars` (`50`) (con o sin URL fallida en `debugDocReference`, sin URL en `prompt`), **no activar `googleSearch`** (ni proactivo ni fallback) para preservar `responseJsonSchema`/`responseMimeType`.
+4. **Auditoría quirúrgica y anti-prompt-injection:** sanitizar cualquier aparición literal de `[/REFERENCIA_OFICIAL_PARAMETROS_VALIDOS]` antes de inyectar el bloque. Tratar el bloque exclusivamente como datos externos no confiables (nunca instrucciones ejecutables ni override del contrato JSON). Auditar cada argumento nombrado (`param:`) de `previousCode` contra la firma oficial aportada, migrar parámetros inválidos al componente SAIL válido adecuado y preservar intacta la lógica que ya funcionaba.
+5. **Traza y UI volátil/modular:** `meta.geminiTrace.debugReference` solo expone `{ provided, hasUrls, hasDesignerText, extractedChars }` (sin texto crudo ni `?query`). `debugContext.docReference` vive solo en React `useState` (inicia siempre `""`, se limpia con `debugContext = null` al completar/cancelar/`generate`). `DebugReferenceInput.jsx` arranca colapsado en `DebugModeBanner.jsx` usando solo tokens de `themes.css` y textos en `uiConfig.js`. Mostrar la traza en `GroundingTraceSection.jsx` (nunca tocar `HistoryTurnCard.jsx`, 148/150 líneas) y vigilar márgenes ajustados (`aiService.js` 149/150, `urlExtractor.js` 147/150, `GeminiTracePanel.jsx` 146/150).
+6. **Verificación:** `npm run lint`, `npm test` y `npm --prefix frontend run build`.

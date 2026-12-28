@@ -32,8 +32,10 @@
     "retryBackoffMs": 350,
     "retryBackoffFactor": 2,
     "maxRetryBackoffMs": 5000,
+    "requestTimeoutMs": 60000,
     "providerErrorStatus": 502,
-    "providerUnavailableStatus": 503
+    "providerUnavailableStatus": 503,
+    "providerTimeoutStatus": 504
   },
   "cache": {
     "enabled": true,

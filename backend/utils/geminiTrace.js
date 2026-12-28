@@ -23,9 +23,7 @@ function truncateText(value, maxChars) {
 }
 
 function sanitizeImagePart(part) {
-  if (!part.inlineData) {
-    return { kind: 'image', mimeType: part.mimeType, bytes: part.bytes, base64Length: part.base64Length };
-  }
+  if (!part.inlineData) return { kind: 'image', mimeType: part.mimeType, bytes: part.bytes, base64Length: part.base64Length };
   const base64 = String(part.inlineData.data || '');
   const mimeType = String(part.inlineData.mimeType || 'application/octet-stream');
   return { kind: 'image', mimeType, bytes: base64 ? Buffer.byteLength(base64, 'base64') : 0, base64Length: base64.length };
@@ -51,6 +49,14 @@ function isTraceEnabled(traceConfig) {
   return (traceConfig || DEFAULT_TRACE_CONFIG).enabled !== false;
 }
 
+function buildDebugReferenceTrace(payload = {}) {
+  const ref = payload && payload.debugReference;
+  if (ref && typeof ref === 'object') {
+    return { provided: Boolean(ref.provided), hasUrls: Boolean(ref.hasUrls), hasDesignerText: Boolean(ref.hasDesignerText), extractedChars: Math.max(0, Math.round(Number(ref.extractedChars) || 0)) };
+  }
+  return { provided: Boolean(payload && payload.mode === 'debug' && payload.debugDocReference), hasUrls: false, hasDesignerText: false, extractedChars: 0 };
+}
+
 function buildGeminiTrace({ currentConfig, generateConfig, payload, traceConfig, attempts = 1, durationMs = 0, fromCache = false, response = null }) {
   const cfg = traceConfig || DEFAULT_TRACE_CONFIG;
   if (!isTraceEnabled(cfg)) return null;
@@ -65,12 +71,13 @@ function buildGeminiTrace({ currentConfig, generateConfig, payload, traceConfig,
     mode: safePayload.mode === 'debug' ? 'debug' : 'generate',
     usedAutoTxt: Boolean(safePayload.usedAutoTxt),
     urlExtractionStatus: safePayload.urlExtractionStatus || 'none',
-    usedGoogleSearchFallback: Boolean(safePayload.urlFallbackRequired || (usedTools && safePayload.urlExtractionStatus === 'fallback_search')),
+    usedGoogleSearchFallback: Boolean(usedTools && (safePayload.urlFallbackRequired || safePayload.urlExtractionStatus === 'fallback_search')),
     fromCache: Boolean(fromCache),
     attempts: Number(attempts) || 0,
     durationMs: Math.max(0, Math.round(Number(durationMs) || 0)),
     systemInstruction: truncateText(safeConfig.systemInstruction, cfg.maxSystemInstructionChars),
     grounding: buildGroundingTrace({ currentConfig, generateConfig: safeConfig, payload: safePayload, response }),
+    debugReference: buildDebugReferenceTrace(safePayload),
     parts: sanitizeTraceParts(safePayload.parts, cfg.maxPartChars),
   };
 }
@@ -102,7 +109,9 @@ function buildErrorTrace({ configModule, payload = null, generateConfig = null, 
     return buildGeminiTrace({ currentConfig, generateConfig: resolvedConfig, payload, traceConfig, attempts, durationMs, fromCache: false });
   }
   const rawMode = String((req && req.body && req.body.mode) || '').trim().toLowerCase();
-  const safePayload = { mode: rawMode === 'debug' ? 'debug' : 'generate', usedAutoTxt: false, urlExtractionStatus: 'none', urlFallbackRequired: false, parts: extractSafeFallbackParts(req) };
+  const isDebug = rawMode === 'debug';
+  const rawRef = isDebug && req && req.body && typeof req.body.debugDocReference === 'string' ? req.body.debugDocReference.trim() : '';
+  const safePayload = { mode: isDebug ? 'debug' : 'generate', debugDocReference: rawRef || null, usedAutoTxt: false, urlExtractionStatus: 'none', urlFallbackRequired: false, parts: extractSafeFallbackParts(req) };
   return buildGeminiTrace({ currentConfig, generateConfig: { systemInstruction: '', temperature: 0.1 }, payload: safePayload, traceConfig, attempts, durationMs, fromCache: false });
 }
 
@@ -121,18 +130,13 @@ function resolveSuccessMeta(result, payload, configModule) {
   if (result && result.data && result.meta) return result;
   const currentConfig = configModule.getConfig();
   const trace = buildGeminiTrace({
-    currentConfig,
-    generateConfig: buildGenerateConfig(currentConfig, payload),
-    payload,
-    traceConfig: configModule.getTraceConfig(),
-    attempts: 1,
-    durationMs: 0,
-    fromCache: false,
+    currentConfig, generateConfig: buildGenerateConfig(currentConfig, payload),
+    payload, traceConfig: configModule.getTraceConfig(), attempts: 1, durationMs: 0, fromCache: false,
   });
   return { data: result, meta: buildResponseMeta(payload, trace) };
 }
 
 module.exports = {
-  stripUrlQueries, sanitizeTraceParts, buildGeminiTrace, buildCachedTrace,
-  buildErrorTrace, buildResponseMeta, buildErrorMeta, resolveSuccessMeta,
+  stripUrlQueries, sanitizeTraceParts, buildDebugReferenceTrace, buildGeminiTrace,
+  buildCachedTrace, buildErrorTrace, buildResponseMeta, buildErrorMeta, resolveSuccessMeta,
 };

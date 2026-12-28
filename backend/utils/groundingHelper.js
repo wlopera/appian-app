@@ -1,3 +1,4 @@
+const { urlMinContentChars: DEFAULT_MIN_CONTENT_CHARS } = require('../config/appConfig.json');
 const DEFAULT_OFFICIAL_DOCS = {
   enabled: true,
   restrictToAllowedDomains: true,
@@ -49,7 +50,15 @@ function hasAppianTriggers(payload = {}) {
   return candidates.some((text) => typeof text === 'string' && APPIAN_TRIGGER_RE.test(text));
 }
 
-function shouldUseGoogleSearch(currentConfig, payload = {}) {
+function hasSufficientDesignerReference(currentConfig, payload = {}, options = {}) {
+  if (payload.mode !== 'debug' || (payload.debugReference && payload.debugReference.hasDesignerText === false)) return false;
+  const summary = typeof payload.debugReferenceSummary === 'string' ? payload.debugReferenceSummary.trim() : '';
+  const minChars = Number(options.minContentChars ?? (currentConfig && currentConfig.urlMinContentChars) ?? DEFAULT_MIN_CONTENT_CHARS);
+  return summary.length >= minChars;
+}
+
+function shouldUseGoogleSearch(currentConfig, payload = {}, options = {}) {
+  if (hasSufficientDesignerReference(currentConfig, payload, options) && !payload.detectedUrl) return false;
   if (payload.urlFallbackRequired) return true;
   if (payload.urlExtractionStatus && payload.urlExtractionStatus !== 'none') return false;
   return Boolean(resolveOfficialDocs(currentConfig).enabled && hasAppianTriggers(payload));
@@ -136,5 +145,5 @@ function buildGroundingTrace({ currentConfig, generateConfig, payload, response 
 
 module.exports = {
   DEFAULT_OFFICIAL_DOCS, resolveOfficialDocs, extractAllowedHosts, sanitizeSourceUrl, hasAppianTriggers,
-  shouldUseGoogleSearch, isOfficialSource, extractDocVersion, buildGroundingDirective, extractGroundingSources, buildGroundingTrace,
+  shouldUseGoogleSearch, hasSufficientDesignerReference, isOfficialSource, extractDocVersion, buildGroundingDirective, extractGroundingSources, buildGroundingTrace,
 };

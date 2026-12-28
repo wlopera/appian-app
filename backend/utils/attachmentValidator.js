@@ -47,6 +47,28 @@ function validatePreviousCode(previousCode, mode, uploadsConfig) {
   return previousCode;
 }
 
+function validateDebugDocReference(debugDocReference, mode) {
+  if (mode !== PAYLOAD_MODES.DEBUG) return null;
+  if (debugDocReference === undefined || debugDocReference === null || debugDocReference === '') {
+    return null;
+  }
+  if (typeof debugDocReference !== 'string') {
+    throw new PayloadError('El campo debugDocReference debe ser texto.');
+  }
+  const trimmed = debugDocReference.trim();
+  return trimmed.length > 0 ? trimmed : null;
+}
+
+function validateCombinedTextBytes(prompt, previousCode, debugDocReference, uploadsConfig) {
+  const totalBytes = Buffer.byteLength(prompt, 'utf8')
+    + (previousCode ? Buffer.byteLength(previousCode, 'utf8') : 0)
+    + (debugDocReference ? Buffer.byteLength(debugDocReference, 'utf8') : 0);
+  if (totalBytes > uploadsConfig.maxTextBytes) {
+    throw new PayloadError('El contenido textual combinado supera el tamaño máximo permitido.');
+  }
+  return totalBytes;
+}
+
 function validateAttachment(file, uploadsConfig, kind) {
   const allowed = kind === 'image'
     ? uploadsConfig.allowedImageMimeTypes
@@ -72,5 +94,7 @@ module.exports = {
   validatePrompt,
   validateMode,
   validatePreviousCode,
+  validateDebugDocReference,
+  validateCombinedTextBytes,
   validateAttachment,
 };

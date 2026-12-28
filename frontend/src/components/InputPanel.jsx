@@ -24,7 +24,7 @@ function getPastedImage(clipboardData) {
   return null;
 }
 
-function InputHeader({ countdown, isLoading, isDebug, blocked, onClear, onSubmit }) {
+function InputHeader({ countdown, isLoading, isDebug, blocked, onClear, onSubmit, onCancelRequest }) {
   const submitLabel = isLoading ? 'Procesando…' : isDebug ? 'Enviar corrección' : 'Enviar';
   return (
     <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
@@ -35,6 +35,12 @@ function InputHeader({ countdown, isLoading, isDebug, blocked, onClear, onSubmit
           className="theme-transition cursor-pointer rounded-[var(--radius-btn-secondary)] px-3 py-1.5 text-xs font-medium text-[var(--text-secondary)] hover:bg-[var(--bg-btn-secondary)] hover:text-[var(--text-primary)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)] disabled:cursor-not-allowed disabled:opacity-40">
           Limpiar
         </button>
+        {isLoading && onCancelRequest && (
+          <button type="button" onClick={onCancelRequest} title="Cancelar consulta en curso"
+            className="theme-transition cursor-pointer rounded-[var(--radius-btn-secondary)] border border-[var(--status-error-border)] bg-[var(--status-error-bg)] px-3 py-1.5 text-xs font-medium text-[var(--status-error)] hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]">
+            Cancelar
+          </button>
+        )}
         <button type="button" onClick={onSubmit} disabled={blocked} title="Enviar (Ctrl + Enter)"
           className="theme-transition inline-flex cursor-pointer items-center gap-2 rounded-[var(--radius-btn-primary)] bg-[var(--bg-btn-primary)] px-4 py-1.5 text-xs font-semibold text-[var(--text-on-primary)] hover:bg-[var(--bg-btn-primary-hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)] disabled:cursor-not-allowed disabled:opacity-40">
           <span>{submitLabel}</span>
@@ -73,7 +79,7 @@ function InputActions({ media, textInputRef, imageInputRef, onAutoTxtFileChange,
 export default function InputPanel({
   prompt, onPromptChange, autoTxtFile, onAutoTxtFileChange, imageFile, onImageFileChange,
   autoTxtLineThreshold, isLoading, countdown,
-  onSubmit, onClear, media, debugContext, onCancelDebug,
+  onSubmit, onCancelRequest, onClear, media, debugContext, onDebugDocReferenceChange, onCancelDebug,
 }) {
   const textInputRef = useRef(null);
   const imageInputRef = useRef(null);
@@ -84,7 +90,8 @@ export default function InputPanel({
   const placeholder = debugContext
     ? 'Describe el error de Appian Designer o pega una captura (Ctrl + V imagen · Ctrl + Enter enviar)…'
     : 'Describe el requerimiento SAIL o pega el error (Ctrl + V imagen · Ctrl + Enter enviar)…';
-  useEffect(() => { if (debugContext) textareaRef.current?.focus(); }, [debugContext]);
+  const debugSessionKey = debugContext ? `${debugContext.iteration}:${debugContext.previousCode}` : '';
+  useEffect(() => { if (debugSessionKey) textareaRef.current?.focus(); }, [debugSessionKey]);
 
   const handlePaste = (e) => {
     const file = getPastedImage(e.clipboardData);
@@ -102,8 +109,8 @@ export default function InputPanel({
 
   return (
     <section className="theme-transition flex flex-col rounded-[var(--radius-card)] border border-[var(--border-card)] bg-[var(--bg-card)] p-5 shadow-[var(--shadow-card)]">
-      <InputHeader countdown={countdown} isLoading={isLoading} isDebug={Boolean(debugContext)} blocked={blocked} onClear={onClear} onSubmit={onSubmit} />
-      <DebugModeBanner debugContext={debugContext} disabled={isLoading} onCancel={onCancelDebug} />
+      <InputHeader countdown={countdown} isLoading={isLoading} isDebug={Boolean(debugContext)} blocked={blocked} onClear={onClear} onSubmit={onSubmit} onCancelRequest={onCancelRequest} />
+      <DebugModeBanner debugContext={debugContext} disabled={isLoading} onDocReferenceChange={onDebugDocReferenceChange} onCancel={onCancelDebug} />
       <textarea
         ref={textareaRef}
         value={prompt}

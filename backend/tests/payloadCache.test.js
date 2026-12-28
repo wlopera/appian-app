@@ -130,7 +130,17 @@ test('huella normaliza appianVersion opcional y separa cambios en officialDocs',
     }
     assert.equal(stub.calls.length, 6);
     assert.deepEqual(aiService.cache.stats(), { hits: 0, misses: 6, size: 6 });
-  } finally {
-    fixture.cleanup();
-  }
+  } finally { fixture.cleanup(); }
+});
+
+test('huella incluye debugDocReference normalizado solo en modo debug', () => {
+  const cfg = { aiModel: 'gemini-3.5-flash-lite', appianVersion: '26.9', officialDocs: { enabled: true } };
+  const genBase = buildPayloadFingerprint({ mode: 'generate', parts: [{ text: 'A' }] }, cfg);
+  assert.equal(genBase, buildPayloadFingerprint({ mode: 'generate', debugDocReference: 'a!cardLayout', parts: [{ text: 'A' }] }, cfg));
+  const dbgNone = buildPayloadFingerprint({ mode: 'debug', previousCode: 'x', parts: [{ text: 'A' }] }, cfg);
+  assert.equal(dbgNone, buildPayloadFingerprint({ mode: 'debug', previousCode: 'x', debugDocReference: '   ', parts: [{ text: 'A' }] }, cfg));
+  const dbgRefA = buildPayloadFingerprint({ mode: 'debug', previousCode: 'x', debugDocReference: 'a!cardLayout', parts: [{ text: 'A' }] }, cfg);
+  const dbgRefB = buildPayloadFingerprint({ mode: 'debug', previousCode: 'x', debugDocReference: 'a!boxLayout', parts: [{ text: 'A' }] }, cfg);
+  assert.equal(dbgRefA, buildPayloadFingerprint({ mode: 'debug', previousCode: 'x', debugDocReference: '  a!cardLayout  ', parts: [{ text: 'A' }] }, cfg));
+  assert.equal(new Set([dbgNone, dbgRefA, dbgRefB]).size, 3);
 });

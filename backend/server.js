@@ -16,6 +16,7 @@ function createApp(options = {}) {
     rateLimiter,
     aiService,
     urlExtractor: options.urlExtractor,
+    debugReferenceProcessor: options.debugReferenceProcessor,
   }));
 
   app.use((error, req, res, next) => {

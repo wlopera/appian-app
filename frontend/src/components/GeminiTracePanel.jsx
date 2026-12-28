@@ -103,7 +103,7 @@ function TraceDetails({ trace }) {
   return (
     <div className="space-y-3">
       <TraceMetaGrid trace={trace} />
-      <GroundingTraceSection grounding={trace.grounding} />
+      <GroundingTraceSection grounding={trace.grounding} debugReference={trace.debugReference} />
       <div className="space-y-1">
         <span className="block text-[11px] font-semibold uppercase tracking-wide text-[var(--text-secondary)]">systemInstruction</span>
         <pre className={CODE_PRE_CLASS}>{trace.systemInstruction || '(vacío)'}</pre>

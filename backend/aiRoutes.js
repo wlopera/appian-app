@@ -1,11 +1,9 @@
 const express = require('express');
 const { createUpload } = require('./middlewares/upload');
 const { extractUrlContent } = require('./services/urlExtractor');
+const { processDebugReference } = require('./utils/debugReferenceProcessor');
 const {
-  normalizePayload,
-  attachUrlExtraction,
-  URL_EXTRACTION_STATUS,
-  PayloadError,
+  normalizePayload, attachUrlExtraction, attachDebugReference, URL_EXTRACTION_STATUS, PayloadError,
 } = require('./utils/payloadNormalizer');
 const { PROVIDER_ERROR_MESSAGE } = require('./services/aiService');
 const { buildErrorMeta, resolveSuccessMeta } = require('./utils/geminiTrace');
@@ -20,7 +18,7 @@ function handleProcessError(res, error, context = {}) {
   if (error && error.name === 'AiProviderError') {
     addLog('ERROR', 'GEMINI', error.message, `HTTP ${error.httpStatus}`);
     const meta = context.configModule ? buildErrorMeta({ configModule: context.configModule, payload: context.payload, trace: error.trace || null, req: context.req }) : null;
-    return res.status(error.httpStatus).json({ status: 'provider_error', message: PROVIDER_ERROR_MESSAGE, ...(meta ? { meta } : {}) });
+    return res.status(error.httpStatus).json({ status: 'provider_error', message: error.publicMessage || PROVIDER_ERROR_MESSAGE, ...(meta ? { meta } : {}) });
   }
   addLog('ERROR', 'SERVER', error.message || 'Error interno del servidor');
   return res.status(500).json({ status: 'internal_error', message: 'Error interno del servidor.' });
@@ -72,6 +70,24 @@ async function resolveUrlContext(payload, configModule, urlExtractor) {
   return enriched;
 }
 
+async function resolveDebugReference(payload, rawPrompt, configModule, urlExtractor, debugRefProcessor) {
+  if (payload.mode !== 'debug' || !payload.debugDocReference) return payload;
+  try {
+    const refResult = await debugRefProcessor(payload.debugDocReference, {
+      prompt: rawPrompt,
+      config: configModule.getUrlExtractionConfig(),
+      extractUrl: urlExtractor,
+    });
+    const enriched = attachDebugReference(payload, refResult);
+    const chars = (enriched.debugReference && enriched.debugReference.extractedChars) || 0;
+    addLog('INFO', 'DEBUG_REF', `Referencia debug procesada (${chars} chars)`, `URL:${enriched.urlExtractionStatus}`);
+    return enriched;
+  } catch (error) {
+    addLog('WARN', 'DEBUG_REF', `Error procesando referencia debug (${error.message || 'unknown'})`);
+    return payload;
+  }
+}
+
 function sendCachedResponse(res, payload, rawCached, rateLimiter) {
   const cached = normalizeCachedResult(rawCached);
   return res.json({
@@ -82,7 +98,7 @@ function sendCachedResponse(res, payload, rawCached, rateLimiter) {
   });
 }
 
-function createProcessHandler({ configModule, rateLimiter, aiService, urlExtractor }) {
+function createProcessHandler({ configModule, rateLimiter, aiService, urlExtractor, debugReferenceProcessor }) {
   return async (req, res) => {
     let activePayload = null;
     try {
@@ -92,7 +108,8 @@ function createProcessHandler({ configModule, rateLimiter, aiService, urlExtract
       if (rawCached) return sendCachedResponse(res, payload, rawCached, rateLimiter);
       const quota = rateLimiter.consume();
       if (!quota.allowed) return rateLimiter.sendRateLimited(res, quota.rateLimit, buildErrorMeta({ configModule, payload }));
-      const enriched = await resolveUrlContext(payload, configModule, urlExtractor);
+      const withUrl = await resolveUrlContext(payload, configModule, urlExtractor);
+      const enriched = await resolveDebugReference(withUrl, (req.body && req.body.prompt) || '', configModule, urlExtractor, debugReferenceProcessor);
       activePayload = enriched;
       const rawResult = await aiService.generate(enriched, { skipCacheLookup: true, cachePayload: payload, withMeta: true });
       const { data, meta } = resolveSuccessMeta(rawResult, enriched, configModule);
@@ -104,7 +121,7 @@ function createProcessHandler({ configModule, rateLimiter, aiService, urlExtract
   };
 }
 
-function createAiRoutes({ configModule, rateLimiter, aiService, urlExtractor = extractUrlContent }) {
+function createAiRoutes({ configModule, rateLimiter, aiService, urlExtractor = extractUrlContent, debugReferenceProcessor = processDebugReference }) {
   const router = express.Router();
   const upload = createUpload(configModule);
 
@@ -124,7 +141,7 @@ function createAiRoutes({ configModule, rateLimiter, aiService, urlExtractor = e
   });
 
   router.get('/api/rate-status', (_req, res) => res.json(rateLimiter.getStatus()));
-  router.post('/api/process', upload, createProcessHandler({ configModule, rateLimiter, aiService, urlExtractor }));
+  router.post('/api/process', upload, createProcessHandler({ configModule, rateLimiter, aiService, urlExtractor, debugReferenceProcessor }));
 
   return router;
 }

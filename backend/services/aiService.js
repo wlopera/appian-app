@@ -1,22 +1,13 @@
 const { GoogleGenAI } = require('@google/genai');
-const { buildGenerateConfig } = require('./aiInstructions');
+const { buildGenerateConfig, buildRequestContents } = require('./aiInstructions');
 const { validateSailOutput } = require('../utils/sailValidator');
 const { createPayloadCache, buildPayloadFingerprint } = require('../utils/payloadCache');
 const { buildGeminiTrace, buildCachedTrace, buildResponseMeta } = require('../utils/geminiTrace');
+const {
+  AiProviderError, PROVIDER_ERROR_MESSAGE, MISSING_KEY_MESSAGE,
+  backoffMs, toProviderError, withRequestTimeout, shouldDowngradeSearchOnQuota,
+} = require('../utils/aiResilience');
 const { addLog } = require('../utils/logger');
-
-const PROVIDER_ERROR_MESSAGE = 'No se pudo obtener una respuesta válida del proveedor de IA.';
-const MISSING_KEY_MESSAGE = 'No hay una clave de API de Gemini disponible.';
-
-class AiProviderError extends Error {
-  constructor(httpStatus, message, retryable = false, trace = null) {
-    super(message);
-    this.name = 'AiProviderError';
-    this.httpStatus = httpStatus;
-    this.retryable = retryable;
-    this.trace = trace;
-  }
-}
 
 function stripFences(raw) {
   return String(raw || '').trim().replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/, '').trim();
@@ -48,20 +39,11 @@ function parseStructuredResponse(raw, sailConfig) {
 const defaultGetClient = (apiKey) => new GoogleGenAI({ apiKey });
 const defaultDelay = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
-function backoffMs(aiConfig, attempt) {
-  const scaled = aiConfig.retryBackoffMs * ((aiConfig.retryBackoffFactor || 1) ** attempt);
-  return Math.min(scaled, aiConfig.maxRetryBackoffMs);
-}
-
-function toProviderError(error, aiConfig) {
-  if (error instanceof AiProviderError) {
-    const fallback = error.retryable ? aiConfig.providerErrorStatus : aiConfig.providerUnavailableStatus;
-    return new AiProviderError(error.httpStatus > 0 ? error.httpStatus : fallback, error.message, error.retryable, error.trace);
-  }
-  if (error && (error.status === 401 || error.status === 403 || error.status === 429)) {
-    return new AiProviderError(aiConfig.providerUnavailableStatus, PROVIDER_ERROR_MESSAGE, false);
-  }
-  return new AiProviderError(aiConfig.providerErrorStatus, PROVIDER_ERROR_MESSAGE, true);
+function buildAttemptConfig(currentConfig, payload, minContentChars, disableSearch) {
+  if (!disableSearch) return buildGenerateConfig(currentConfig, payload, { minContentChars });
+  const effectiveConfig = { ...currentConfig, officialDocs: { ...(currentConfig.officialDocs || {}), enabled: false } };
+  const effectivePayload = { ...payload, urlFallbackRequired: false };
+  return buildGenerateConfig(effectiveConfig, effectivePayload, { minContentChars });
 }
 
 function unwrapCached(entry, traceEnabled) {
@@ -77,6 +59,14 @@ function formatRequestMeta(cfg, payload) {
   const mode = payload.usedAutoTxt ? 'Auto-TXT' : 'Texto';
   const flow = payload.mode === 'debug' ? 'debug' : 'generate';
   return `Modelo: ${cfg.aiModel} | Appian: ${cfg.appianVersion ? `v${cfg.appianVersion}` : 'auto'} | Temp: 0.1 | Modo: ${mode} | Flujo: ${flow} | URL: ${payload.urlExtractionStatus || 'none'} | Imagen: ${hasImage} | Partes: ${payload.parts.length}`;
+}
+
+function canRetryWithoutSearch(error, state, searchDowngraded) {
+  console.error('[Gemini API Error]:', error?.status || '', error?.message || error);
+  addLog('ERROR', 'GEMINI', error?.message || 'Error en proveedor IA', `Status: ${error?.status || 'N/A'}`);
+  if (!shouldDowngradeSearchOnQuota(error, state.generateConfig, searchDowngraded)) return false;
+  addLog('WARN', 'GOOGLE_SEARCH', 'Cuota de googleSearch agotada (429); reintentando sin búsqueda web');
+  return true;
 }
 
 function createAiService(configModule, options = {}) {
@@ -98,9 +88,9 @@ function createAiService(configModule, options = {}) {
     return cached;
   }
 
-  async function singleAttempt(payload, state) {
+  async function singleAttempt(payload, state, { disableSearch = false } = {}) {
     state.currentConfig = configModule.getConfig();
-    state.generateConfig = buildGenerateConfig(state.currentConfig, payload);
+    state.generateConfig = buildAttemptConfig(state.currentConfig, payload, configModule.getUrlExtractionConfig().minContentChars, disableSearch);
     state.response = null;
     const apiKey = configModule.getApiKey();
     if (!apiKey) throw new AiProviderError(configModule.getAiConfig().providerUnavailableStatus, MISSING_KEY_MESSAGE);
@@ -108,32 +98,36 @@ function createAiService(configModule, options = {}) {
     addLog('INFO', 'GEMINI_REQ', 'Enviando petición a Gemini', meta);
     if (Array.isArray(state.generateConfig.tools) && state.generateConfig.tools.length > 0) addLog('INFO', 'GOOGLE_SEARCH', payload.urlFallbackRequired ? 'Activando fallback googleSearch en Gemini' : 'Activando grounding googleSearch en Gemini', meta);
     state.attempts += 1;
-    const response = await getClient(apiKey).models.generateContent({
-      model: state.currentConfig.aiModel, contents: payload.parts, config: state.generateConfig,
-    });
+    const response = await withRequestTimeout((abortSignal) => getClient(apiKey).models.generateContent({
+      model: state.currentConfig.aiModel,
+      contents: buildRequestContents(payload),
+      config: abortSignal ? { ...state.generateConfig, abortSignal } : state.generateConfig,
+    }), aiConfig.requestTimeoutMs);
     state.response = response;
     return parseStructuredResponse(response && response.text, configModule.getSailConfig());
   }
 
   async function generate(payload, { skipCacheLookup = false, cachePayload = null, withMeta = false } = {}) {
     const keySource = cachePayload || payload;
-    if (!skipCacheLookup) {
-      const cached = getCached(keySource);
-      if (cached) return withMeta ? cached : cached.data;
-    }
+    const cached = !skipCacheLookup ? getCached(keySource) : null;
+    if (cached) return withMeta ? cached : cached.data;
     const key = cacheKey(keySource);
     const startedAt = Date.now();
     const state = { attempts: 0, currentConfig: configModule.getConfig(), generateConfig: null };
+    let searchDowngraded = false;
     let lastError;
     for (let attempt = 0; attempt < maxAttempts; attempt += 1) {
       try {
-        const data = await singleAttempt(payload, state);
+        const data = await singleAttempt(payload, state, { disableSearch: searchDowngraded });
         const meta = buildResponseMeta(payload, traceOf(payload, state, startedAt));
         if (cache) cache.set(key, { data, meta });
         return withMeta ? { data, meta } : data;
       } catch (error) {
-        console.error('[Gemini API Error]:', error?.status || '', error?.message || error);
-        addLog('ERROR', 'GEMINI', error?.message || 'Error en proveedor IA', `Status: ${error?.status || 'N/A'}`);
+        if (canRetryWithoutSearch(error, state, searchDowngraded)) {
+          searchDowngraded = true;
+          attempt -= 1;
+          continue;
+        }
         lastError = toProviderError(error, aiConfig);
         if (!lastError.retryable) break;
         if (attempt < maxAttempts - 1) await wait(backoffMs(aiConfig, attempt));

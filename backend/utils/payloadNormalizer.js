@@ -1,10 +1,6 @@
 const {
-  PAYLOAD_MODES,
-  PayloadError,
-  validatePrompt,
-  validateMode,
-  validatePreviousCode,
-  validateAttachment,
+  PAYLOAD_MODES, PayloadError, validatePrompt, validateMode,
+  validatePreviousCode, validateDebugDocReference, validateCombinedTextBytes, validateAttachment,
 } = require('./attachmentValidator');
 const { extractFirstUrl } = require('./urlSecurity');
 
@@ -75,6 +71,8 @@ function normalizePayload(req, configModule) {
   const prompt = validatePrompt(body.prompt, uploadsConfig);
   const mode = validateMode(body.mode);
   const previousCode = validatePreviousCode(body.previousCode, mode, uploadsConfig);
+  const debugDocReference = validateDebugDocReference(body.debugDocReference, mode);
+  validateCombinedTextBytes(prompt, previousCode, debugDocReference, uploadsConfig);
   const autoTxtFile = optionalAttachment(files.autoTxtFile && files.autoTxtFile[0], uploadsConfig, 'text');
   const imageFile = optionalAttachment(files.imageFile && files.imageFile[0], uploadsConfig, 'image');
   const manual = parseManualFlag(body.autoTxtManual);
@@ -82,6 +80,7 @@ function normalizePayload(req, configModule) {
   return {
     mode,
     previousCode,
+    debugDocReference,
     usedAutoTxt: packed.useAutoTxt,
     detectedUrl: extractFirstUrl(prompt),
     urlFallbackRequired: false,
@@ -115,15 +114,29 @@ function attachUrlExtraction(payload, extraction) {
   return { ...payload, urlFallbackRequired: true, urlExtractionStatus: URL_EXTRACTION_STATUS.FALLBACK_SEARCH };
 }
 
+function attachDebugReference(payload, refResult) {
+  if (payload.mode !== PAYLOAD_MODES.DEBUG || !refResult || !refResult.trace || !refResult.trace.provided) {
+    return payload;
+  }
+  const useRefStatus = !payload.detectedUrl;
+  const urlExtractionStatus = useRefStatus
+    ? (refResult.urlExtractionStatus || URL_EXTRACTION_STATUS.NONE)
+    : payload.urlExtractionStatus;
+  const urlFallbackRequired = useRefStatus
+    ? Boolean(refResult.urlFallbackRequired)
+    : Boolean(payload.urlFallbackRequired || refResult.urlFallbackRequired);
+  const extractedUrl = payload.extractedUrl || (refResult.extractedUrls && refResult.extractedUrls[0]) || undefined;
+  return {
+    ...payload,
+    urlExtractionStatus,
+    urlFallbackRequired,
+    ...(extractedUrl ? { extractedUrl } : {}),
+    debugReferenceSummary: refResult.summary || '',
+    debugReference: refResult.trace,
+  };
+}
+
 module.exports = {
-  normalizePayload,
-  attachUrlExtraction,
-  formatExtractedUrlPart,
-  formatDebugCodePart,
-  URL_EXTRACTION_STATUS,
-  PAYLOAD_MODES,
-  countLines,
-  parseManualFlag,
-  packAutoTxt,
-  PayloadError,
+  normalizePayload, attachUrlExtraction, attachDebugReference, formatExtractedUrlPart,
+  formatDebugCodePart, URL_EXTRACTION_STATUS, PAYLOAD_MODES, countLines, parseManualFlag, packAutoTxt, PayloadError,
 };

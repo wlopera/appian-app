@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useMediaIO } from './useMediaIO';
 import { useRateCountdown } from './useRateCountdown';
 import { useStoryHistory } from './useStoryHistory';
@@ -6,7 +6,7 @@ import { useSystemLogs } from './useSystemLogs';
 import { getConfig, processRequest } from '../services/apiService';
 import { compressImageFile } from '../utils/imageCompressor';
 import { formatImageSize } from '../utils/imagePreview';
-import { buildSubmissionPayload, createDebugContext, formatSuccessLogDetail } from '../utils/debugSession';
+import { buildSubmissionPayload, createDebugContext, formatSuccessLogDetail, updateDebugDocReference } from '../utils/debugSession';
 import { buildTurnErrorFromResponse, createTurnInput } from '../utils/storyHistory';
 import { PROCESS_MODES, STATUS } from '../config/uiConfig';
 
@@ -65,6 +65,7 @@ export function useAppState() {
   const [input, setInput] = useState(INITIAL_INPUT);
   const [ui, setUi] = useState(INITIAL_UI);
   const [debugContext, setDebugContext] = useState(null);
+  const abortRef = useRef(null);
   const { rateLimit, countdown, applyRateLimit } = useRateCountdown();
   const storyHistory = useStoryHistory();
   const { logs, addLocalLog, syncLogs, clearAllLogs } = useSystemLogs();
@@ -77,16 +78,15 @@ export function useAppState() {
     let active = true;
     getConfig().then((response) => {
       if (!active) return;
-      setUi((prev) => ({
-        ...prev,
-        config: response.ok && response.body ? response.body : prev.config,
-        message: response.ok ? prev.message : response.message,
-      }));
+      setUi((prev) => ({ ...prev, config: response.ok && response.body ? response.body : prev.config, message: response.ok ? prev.message : response.message }));
     });
     return () => { active = false; };
   }, []);
 
   const handleSubmit = async () => {
+    abortRef.current?.abort();
+    const controller = new AbortController();
+    abortRef.current = controller;
     const activeDebug = debugContext;
     let turnId = null;
     media.stopSpeaking?.();
@@ -96,13 +96,14 @@ export function useAppState() {
       const payload = buildSubmissionPayload(prepared, activeDebug);
       turnId = storyHistory.beginTurn(createTurnInput(prepared, payload, activeDebug));
       addLocalLog('INFO', 'FRONTEND', 'Enviando consulta a /api/process...', buildSubmitLogDetail(prepared, activeDebug));
-      const response = await processRequest(payload);
+      const response = await processRequest(payload, { signal: controller.signal });
       applyProcessOutcome({ response, activeDebug, applyRateLimit, addLocalLog, setUi, setDebugContext, storyHistory, turnId });
     } catch (caught) {
       if (turnId) storyHistory.failTurn(turnId, { httpStatus: null, statusCode: 'network_error', message: `Error inesperado: ${caught.message}`, meta: null });
       addLocalLog('ERROR', 'FRONTEND', `Error de red: ${caught.message}`);
       setUi((prev) => ({ ...prev, message: `Error inesperado: ${caught.message}` }));
     } finally {
+      if (abortRef.current === controller) abortRef.current = null;
       setUi((prev) => ({ ...prev, loading: false }));
       syncLogs();
     }
@@ -111,21 +112,19 @@ export function useAppState() {
   const startDebugMode = () => {
     const next = createDebugContext(ui.result, debugContext);
     if (!next) return;
-    const isNew = !debugContext || debugContext.previousCode !== next.previousCode;
     setDebugContext(next);
-    if (isNew) {
+    if (!debugContext || debugContext.previousCode !== next.previousCode) {
       setInput(INITIAL_INPUT);
       addLocalLog('INFO', 'FRONTEND', `Modo depuración activado (Iteración #${next.iteration})`);
     }
   };
 
   const cancelDebugMode = () => {
-    if (!debugContext) return;
-    setDebugContext(null);
-    addLocalLog('INFO', 'FRONTEND', 'Modo depuración cancelado');
+    if (debugContext) { setDebugContext(null); addLocalLog('INFO', 'FRONTEND', 'Modo depuración cancelado'); }
   };
 
   const handleClearAll = () => {
+    abortRef.current?.abort();
     media.stopSpeaking?.();
     if (media.isListening) media.stopDictation?.();
     setInput(INITIAL_INPUT);
@@ -135,14 +134,15 @@ export function useAppState() {
     addLocalLog('INFO', 'FRONTEND', 'Espacio de trabajo limpiado');
   };
 
-  const setInputField = (key, value) => setInput((prev) => ({ ...prev, [key]: value }));
-  const setUiField = (key, value) => setUi((prev) => ({ ...prev, [key]: value }));
+  const cancelRequest = () => abortRef.current?.abort();
+  const setDebugDocReference = (v) => setDebugContext((p) => updateDebugDocReference(p, v));
+  const setInputField = (k, v) => setInput((p) => ({ ...p, [k]: v }));
+  const setUiField = (k, v) => setUi((p) => ({ ...p, [k]: v }));
   const status = ui.loading ? STATUS.loading : countdown > 0 ? STATUS.rateLimited : STATUS.idle;
 
   return {
-    input, ui, debugContext, media, rateLimit, countdown, status, logs,
-    storyTurns: storyHistory.turns, clearStoryHistory: storyHistory.clearHistory,
-    syncLogs, clearAllLogs, setInputField, setUiField,
-    handleSubmit, handleClearAll, startDebugMode, cancelDebugMode,
+    input, ui, debugContext, media, rateLimit, countdown, status, logs, storyTurns: storyHistory.turns,
+    clearStoryHistory: storyHistory.clearHistory, syncLogs, clearAllLogs, setInputField, setUiField,
+    setDebugDocReference, handleSubmit, handleClearAll, startDebugMode, cancelDebugMode, cancelRequest,
   };
 }

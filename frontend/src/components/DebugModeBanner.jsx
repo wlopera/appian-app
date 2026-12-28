@@ -1,14 +1,9 @@
+import DebugReferenceInput from './DebugReferenceInput';
 import { BugIcon } from './UiIcons';
 
-export default function DebugModeBanner({ debugContext, disabled, onCancel }) {
-  if (!debugContext) return null;
-
+function DebugBannerHeader({ debugContext, disabled, onCancel }) {
   return (
-    <div
-      role="status"
-      aria-live="polite"
-      className="theme-transition mb-3 flex items-start justify-between gap-2 rounded-[var(--radius-input)] border border-[var(--status-info-border)] bg-[var(--status-info-bg)] px-3 py-2 text-xs"
-    >
+    <div className="flex items-start justify-between gap-2">
       <div className="flex min-w-0 items-start gap-2">
         <BugIcon className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[var(--status-info)]" />
         <div className="min-w-0">
@@ -16,10 +11,7 @@ export default function DebugModeBanner({ debugContext, disabled, onCancel }) {
             Modo Depuración activo · Iteración #{debugContext.iteration}
           </p>
           {debugContext.previousExplanation && (
-            <p
-              className="mt-0.5 truncate text-[11px] text-[var(--text-secondary)]"
-              title={debugContext.previousExplanation}
-            >
+            <p className="mt-0.5 truncate text-[11px] text-[var(--text-secondary)]" title={debugContext.previousExplanation}>
               {debugContext.previousExplanation}
             </p>
           )}
@@ -35,6 +27,29 @@ export default function DebugModeBanner({ debugContext, disabled, onCancel }) {
       >
         ×
       </button>
+    </div>
+  );
+}
+
+export default function DebugModeBanner({ debugContext, disabled, onDocReferenceChange, onCancel }) {
+  if (!debugContext) return null;
+  const sessionKey = `${debugContext.iteration}:${debugContext.previousCode}`;
+
+  return (
+    <div
+      role="status"
+      aria-live="polite"
+      className="theme-transition mb-3 rounded-[var(--radius-input)] border border-[var(--status-info-border)] bg-[var(--status-info-bg)] px-3 py-2 text-xs"
+    >
+      <DebugBannerHeader debugContext={debugContext} disabled={disabled} onCancel={onCancel} />
+      {onDocReferenceChange && (
+        <DebugReferenceInput
+          key={sessionKey}
+          value={debugContext.docReference || ''}
+          disabled={disabled}
+          onChange={onDocReferenceChange}
+        />
+      )}
     </div>
   );
 }

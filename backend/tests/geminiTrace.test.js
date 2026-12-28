@@ -141,8 +141,6 @@ test('POST /api/process incluye grounding y appianVersion auto sin query en fuen
     const urlRes = await (await postProcess(server.baseUrl, { prompt: 'Lee https://docs.appian.com/suite/help/26.9/Card.html?s=1' })).json();
     assert.equal(urlRes.meta.geminiTrace.grounding.mode, 'official_url');
     assert.equal(urlRes.meta.geminiTrace.grounding.sources[0].docVersion, '26.9');
-  } finally {
-    await server.close();
-    fixture.cleanup();
-  }
+    assert.deepEqual(urlRes.meta.geminiTrace.debugReference, { provided: false, hasUrls: false, hasDesignerText: false, extractedChars: 0 });
+  } finally { await server.close(); fixture.cleanup(); }
 });

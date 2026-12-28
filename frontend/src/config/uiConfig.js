@@ -11,6 +11,7 @@ export const TIMING = Object.freeze({
   rateStatusRefreshMs: 3000,
   messageAutoHideMs: 6000,
   copyFeedbackMs: 2000,
+  requestTimeoutMs: 70000,
 });
 
 export const MEDIA = Object.freeze({
@@ -129,4 +130,17 @@ export const HISTORY_UI = Object.freeze({
   pendingLabel: 'Consultando a Gemini...',
   modalMaxWidthClass: 'max-w-4xl',
   modalMaxHeightClass: 'max-h-[90vh]',
+});
+
+export const DEBUG_REFERENCE_UI = Object.freeze({
+  toggleLabel: '+ Añadir documentación o ayuda de Designer',
+  label: 'Documentación oficial o ayuda de Designer (opcional)',
+  placeholder: 'Pega aquí la URL de docs.appian.com o el texto de ayuda de parámetros copiado de Appian Designer...',
+  clearLabel: 'Limpiar referencia de documentación',
+  urlDetectedBadge: 'URL detectada',
+  signatureDetectedBadge: 'Firma a!... detectada',
+  traceTitle: 'Referencia de depuración',
+  traceUrlTag: 'URL',
+  traceDesignerTag: 'Ayuda Designer',
+  rows: 3,
 });
