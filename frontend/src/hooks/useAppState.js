@@ -3,6 +3,7 @@ import { useMediaIO } from './useMediaIO';
 import { useRateCountdown } from './useRateCountdown';
 import { useSystemLogs } from './useSystemLogs';
 import { getConfig, processRequest } from '../services/apiService';
+import { compressImageFile } from '../utils/imageCompressor';
 import { STATUS } from '../config/uiConfig';
 
 const INITIAL_INPUT = { prompt: '', autoTxtManual: false, autoTxtFile: null, imageFile: null };
@@ -13,6 +14,20 @@ function syncRateLimitFromResponse(response, applyRateLimit) {
   const isBlocked = response.status === 'rate_limited' || response.rateLimit.remaining === 0;
   const waitSeconds = isBlocked ? (response.retryAfterSeconds || response.rateLimit.resetInSeconds) : 0;
   applyRateLimit({ ...response.rateLimit, resetInSeconds: waitSeconds }, waitSeconds);
+}
+
+function formatKb(bytes) {
+  return Math.max(1, Math.round(bytes / 1024));
+}
+
+async function prepareSubmissionInput(input, addLocalLog, setInput) {
+  if (!input.imageFile) return input;
+  const outcome = await compressImageFile(input.imageFile);
+  if (!outcome.compressed) return input;
+  const detail = `${formatKb(outcome.originalBytes)} KB → ${formatKb(outcome.finalBytes)} KB (${outcome.file.type})`;
+  addLocalLog('INFO', 'FRONTEND', 'Imagen comprimida antes de enviar', detail);
+  setInput((prev) => (prev.imageFile === input.imageFile ? { ...prev, imageFile: outcome.file } : prev));
+  return { ...input, imageFile: outcome.file };
 }
 
 export function useAppState() {
@@ -41,9 +56,10 @@ export function useAppState() {
   const handleSubmit = async () => {
     media.stopSpeaking?.();
     setUi((prev) => ({ ...prev, loading: true, message: '', result: null }));
-    addLocalLog('INFO', 'FRONTEND', 'Enviando consulta a /api/process...', input.imageFile ? `Con imagen: ${input.imageFile.name}` : null);
     try {
-      const response = await processRequest({ ...input });
+      const payloadInput = await prepareSubmissionInput(input, addLocalLog, setInput);
+      addLocalLog('INFO', 'FRONTEND', 'Enviando consulta a /api/process...', payloadInput.imageFile ? `Con imagen: ${payloadInput.imageFile.name}` : null);
+      const response = await processRequest({ ...payloadInput });
       syncRateLimitFromResponse(response, applyRateLimit);
       if (response.status === 'rate_limited') {
         addLocalLog('WARN', 'FRONTEND', `Límite alcanzado (${response.retryAfterSeconds}s)`);

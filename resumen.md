@@ -14,7 +14,7 @@
 - **Build frontend:** `npm --prefix frontend run build`.
 
 ## 3. Observaciones / Pendientes Técnicos Conocidos
-- Compresión de imágenes no implementada (actualmente validación estricta MIME + límite de 2 MB).
+- Sin pendientes técnicos conocidos.
 
 ## 4. Bitácora Reciente (máx. 15 filas)
 > **Regla de poda:** al superar 15 filas, compactar las más antiguas en 1 línea de hito o moverlas a `plan/HISTORIAL.md`.
@@ -29,3 +29,4 @@
 | 2026-12-28 | Fix/Tests | Refactorizado `singleAttempt` (≤30 líneas) y alineados los 6 tests backend (`40/40 PASS`) | `aiService.js`, `fixture.js`, `aiService.test.js`, `config.test.js`, `sailValidator.test.js` |
 | 2026-12-28 | UI | Añadido interruptor manual Auto-TXT accesible con tokens Dual Theme en InputPanel | `AutoTxtSwitch.jsx`, `InputPanel.jsx` |
 | 2026-12-28 | Backend | Evaluada `payloadCache` antes de `rateLimiter` en `/api/process` (hits no consumen cuota) e incluida config en huella | `aiRoutes.js`, `aiService.js`, `rateLimiter.js`, `e2e.test.js`, `payloadCache.test.js` |
+| 2026-12-28 | Frontend | Añadida compresión de imágenes en cliente vía `<canvas>` con fallback seguro y config en `uiConfig.js` | `uiConfig.js`, `imageCompressor.js`, `imageCompressor.test.js`, `useAppState.js` |

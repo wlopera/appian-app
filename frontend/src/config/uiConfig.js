@@ -79,3 +79,16 @@ export const GEMINI_MODELS = Object.freeze([
   'gemini-3.6-flash',
   'gemini-2.5-flash',
 ]);
+
+export const IMAGE_COMPRESSION = Object.freeze({
+  enabled: true,
+  minBytesToCompress: 204800,
+  targetMaxBytes: 1887436,
+  maxDimensionPx: 1600,
+  initialQuality: 0.85,
+  minQuality: 0.5,
+  qualityStep: 0.1,
+  outputMimeType: 'image/webp',
+  fallbackMimeType: 'image/jpeg',
+  compressibleMimeTypes: Object.freeze(['image/png', 'image/jpeg', 'image/webp']),
+});

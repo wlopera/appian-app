@@ -6,7 +6,7 @@
 3. **`PayloadNormalizerModule`** (`backend/middlewares/upload.js`, `backend/utils/{attachmentValidator.js,payloadNormalizer.js}`): valida límites MIME/bytes de `appConfig.json` y fija `usedAutoTxt`.
 4. **`AIOrchestratorModule`** (`backend/services/{aiInstructions.js,aiService.js}`, `backend/utils/{sailValidator.js,payloadCache.js}`): `@google/genai` (`temperature: 0.1`, `responseMimeType: 'application/json'`, `responseJsonSchema`), validación SAIL (sin `load(`/`with(`, paréntesis balanceados, sin claves legacy), caché SHA-256 con TTL y reintento único con backoff.
 5. **`ObservabilityModule`** (`backend/utils/logger.js`, `frontend/src/hooks/useSystemLogs.js`, `frontend/src/components/LogDrawer.jsx`): trazas en memoria (máx. 50 backend / 30 frontend) vía `GET|DELETE /api/logs`.
-6. **`IOMediaModule`** (`frontend/src/hooks/useMediaIO.js`, `frontend/src/utils/ttsSanitizer.js`): STT/TTS nativos (Web Speech API) y portapapeles de imágenes; TTS lee solo `spokenSummary` sanitizado.
+6. **`IOMediaModule`** (`frontend/src/hooks/useMediaIO.js`, `frontend/src/utils/ttsSanitizer.js`, `frontend/src/utils/imageCompressor.js`): STT/TTS nativos (Web Speech API), portapapeles y compresión de imágenes en cliente antes del envío; TTS lee solo `spokenSummary` sanitizado.
 7. **`UIThemeModule`** (`frontend/index.html`, `frontend/src/styles/themes.css`, `frontend/src/hooks/useTheme.js`, `frontend/src/config/uiConfig.js`, `frontend/src/components/UiIcons.jsx`): Dual Theme `dark` (defecto) / `light`, persistido en `localStorage` (`appian-sail-theme`) con anti-FOUC.
 
 ## 2. Mapa Completo de Rutas Canónicas
@@ -16,7 +16,7 @@
 - **Backend lógica:** `backend/middlewares/{rateLimiter.js,upload.js}`, `backend/services/{aiInstructions.js,aiService.js}`, `backend/utils/{attachmentValidator.js,logger.js,payloadCache.js,payloadNormalizer.js,sailValidator.js}`.
 - **Backend tests:** `backend/tests/{aiService,config,e2e,lineAudit,payloadCache,payloadNormalizer,process,rateLimiter,sailValidator,uploadLimits}.test.js` + `backend/tests/helpers/{fixture.js,processForm.js}`.
 - **Frontend base:** `frontend/index.html`, `frontend/vite.config.js`, `frontend/eslint.config.js`, `frontend/src/{main.jsx,App.jsx,index.css}`, `frontend/src/styles/themes.css`, `frontend/src/config/uiConfig.js`.
-- **Frontend hooks/services/utils:** `frontend/src/hooks/{useAppState,useMediaIO,useRateCountdown,useSystemLogs,useTheme}.js`, `frontend/src/services/apiService.js`, `frontend/src/utils/{ttsSanitizer.js,ttsSanitizer.test.js,workspaceProps.js}`.
+- **Frontend hooks/services/utils:** `frontend/src/hooks/{useAppState,useMediaIO,useRateCountdown,useSystemLogs,useTheme}.js`, `frontend/src/services/apiService.js`, `frontend/src/utils/{imageCompressor.js,imageCompressor.test.js,ttsSanitizer.js,ttsSanitizer.test.js,workspaceProps.js}`.
 - **Frontend UI:** `frontend/src/components/{AppHeader,AppWorkspace,AutoTxtSwitch,CodeEditorBox,ConfigModal,EditableSelect,ImagePreview,InputPanel,LogDrawer,OutputPanel,UiIcons}.jsx`.
 - **Skills / Specs:** `.agents/skills/{ai-contract-guard,appian-sail-expert,ui-theme-guard}/SKILL.md`, `plan/{PROJECT_SPEC_aprobado.md,UI_THEME_SPEC.md,PROJECT_SPEC.md}`.
 
@@ -26,7 +26,7 @@
 | `CONFIG_UPDATED` | Guardar en `ConfigModal` | `{ appianVersion, maxRequestsPerMinute, autoTxtLineThreshold, aiModel, ttsRate, apiKeyOverride? }` | Persiste y recarga en caliente (`400 invalid_config` si falla validación). |
 | `PAYLOAD_THRESHOLD_EXCEEDED` | Líneas > `autoTxtLineThreshold` | `{ rawText, lineCount }` | Empaqueta en `.txt` en memoria y marca `usedAutoTxt: true`. |
 | `AUTO_TXT_TOGGLED` | Interruptor `AutoTxtSwitch` en `InputPanel` / campo `autoTxtManual` | `{ enabled: boolean }` | Activa o desactiva `autoTxtManual` en UI, sincroniza el indicador `Auto-TXT activo` y lo envía al backend. |
-| `AI_REQUEST_SUBMITTED` | Clic `Enviar` / `Ctrl + Enter` | `FormData` (`prompt`, adjuntos, `autoTxtManual`) | Estado `LOADING` → `normalizePayload` → `payloadCache` (hit sin cuota) → `rateLimiter` → `aiService`. |
+| `AI_REQUEST_SUBMITTED` | Clic `Enviar` / `Ctrl + Enter` | `FormData` (`prompt`, adjuntos, `autoTxtManual`) | Comprime imagen en cliente → estado `LOADING` → `normalizePayload` → `payloadCache` (hit sin cuota) → `rateLimiter` → `aiService`. |
 | `RATE_LIMIT_REACHED` | Peticiones ≥ `maxRequestsPerMinute` | `{ resetInSeconds, remaining: 0 }` | HTTP `429`, header `Retry-After` y cuenta regresiva en UI. |
 | `AI_PROVIDER_ERROR` | JSON/SAIL inválido o error transitorio | `{ attempt: 1 }` | Reintento único con backoff (sin consumir cuota local); luego HTTP `502`/`503`. |
 | `AI_RESPONSE_RECEIVED` | Respuesta válida o hit de caché | `{ spokenSummary, codeOutput, usedAutoTxt }` | Renderiza explicación y código; habilita TTS solo de `spokenSummary`. |
@@ -68,7 +68,7 @@
 | :--- | :--- | :--- | :--- |
 | Config / Ajustes | `ai-contract-guard` | `backend/config/{appConfig.json,configModule.js,configValidator.js}`, `frontend/src/components/ConfigModal.jsx`, `frontend/src/config/uiConfig.js` | `npm run lint && npm test` |
 | Cuota / HTTP 429 | `ai-contract-guard` | `backend/middlewares/rateLimiter.js`, `frontend/src/hooks/useRateCountdown.js` | `npm --prefix backend test` |
-| Auto-TXT / Adjuntos | `ai-contract-guard` | `backend/middlewares/upload.js`, `backend/utils/{attachmentValidator.js,payloadNormalizer.js}` | `npm --prefix backend test` |
+| Auto-TXT / Adjuntos | `ai-contract-guard` | `backend/middlewares/upload.js`, `backend/utils/{attachmentValidator.js,payloadNormalizer.js}`, `frontend/src/utils/imageCompressor.js`, `frontend/src/config/uiConfig.js` | `npm run lint && npm test` |
 | IA / SAIL / Caché | `appian-sail-expert` + `ai-contract-guard` | `backend/services/{aiInstructions.js,aiService.js}`, `backend/utils/{sailValidator.js,payloadCache.js}` | `npm --prefix backend run lint && npm --prefix backend test` |
 | UI / Dual Theme | `ui-theme-guard` | `frontend/src/styles/themes.css`, `frontend/src/config/uiConfig.js`, componente puntual | `npm --prefix frontend run lint && npm --prefix frontend test` |
 | Voz STT / TTS | `ai-contract-guard` | `frontend/src/hooks/useMediaIO.js`, `frontend/src/utils/ttsSanitizer.js` | `npm --prefix frontend test` |
