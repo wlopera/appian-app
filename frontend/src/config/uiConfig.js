@@ -67,3 +67,15 @@ export const QUICK_PROMPTS = Object.freeze([
     prompt: 'Diagnostica el siguiente error de Appian SAIL, explica la causa raíz y entrega el código corregido:\n\n',
   }),
 ]);
+
+export const APPIAN_VERSIONS = Object.freeze([
+  '26.9', '26.3', '26.2', '26.1', '25.4', '25.3', '25.2', '25.1', '24.4',
+]);
+
+export const GEMINI_MODELS = Object.freeze([
+  'gemini-3.5-flash-lite',
+  'gemini-3.1-flash-lite',
+  'gemini-3.8-flash',
+  'gemini-3.6-flash',
+  'gemini-2.5-flash',
+]);

@@ -1,17 +1,8 @@
 import { useEffect, useState } from 'react';
-import { FORM, TIMING } from '../config/uiConfig';
+import { APPIAN_VERSIONS, FORM, GEMINI_MODELS, TIMING } from '../config/uiConfig';
 import { updateConfig } from '../services/apiService';
 import EditableSelect from './EditableSelect';
 import { CloseIcon } from './UiIcons';
-
-const APPIAN_VERSIONS = ['26.9', '26.3', '26.2', '26.1', '25.4', '25.3', '25.2', '25.1', '24.4'];
-const GEMINI_MODELS = [
-  'gemini-3.5-flash-lite',
-  'gemini-3.1-flash-lite',
-  'gemini-3.8-flash',
-  'gemini-3.6-flash',
-  'gemini-2.5-flash',
-];
 
 const EMPTY_FORM = {
   appianVersion: '26.9',

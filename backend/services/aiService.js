@@ -65,35 +65,42 @@ function toProviderError(error, aiConfig) {
   return new AiProviderError(aiConfig.providerErrorStatus, PROVIDER_ERROR_MESSAGE, true);
 }
 
+function formatRequestMeta(currentConfig, payload) {
+  const hasImage = payload.parts.some((p) => p.inlineData);
+  return [
+    `Modelo: ${currentConfig.aiModel}`,
+    `Appian: v${currentConfig.appianVersion}`,
+    'Temp: 0.1',
+    `Modo: ${payload.usedAutoTxt ? 'Auto-TXT' : 'Texto'}`,
+    `Imagen: ${hasImage ? 'Sí' : 'No'}`,
+    `Partes: ${payload.parts.length}`,
+  ].join(' | ');
+}
+
 function createAiService(configModule, options = {}) {
   const getClient = options.getClient || defaultGetClient;
   const wait = options.delay || defaultDelay;
-  const cache = options.cache === null
-    ? null
-    : (options.cache || createPayloadCache(configModule));
+  const cache = options.cache === null ? null : (options.cache || createPayloadCache(configModule));
   const aiConfig = configModule.getAiConfig();
   const maxAttempts = aiConfig.retryAttempts + 1;
 
+  function cacheKey(payload) {
+    const { aiModel, appianVersion } = configModule.getConfig();
+    return computeFingerprint({ aiModel, appianVersion, parts: payload.parts });
+  }
+
+  function getCached(payload) {
+    const cached = cache ? cache.get(cacheKey(payload)) : null;
+    if (cached) addLog('INFO', 'CACHE', 'Respuesta servida desde caché local (0 cuota consumida)');
+    return cached;
+  }
+
   async function singleAttempt(payload) {
     const apiKey = configModule.getApiKey();
-    if (!apiKey) {
-      throw new AiProviderError(
-        configModule.getAiConfig().providerUnavailableStatus,
-        MISSING_KEY_MESSAGE,
-      );
-    }
+    if (!apiKey) throw new AiProviderError(configModule.getAiConfig().providerUnavailableStatus, MISSING_KEY_MESSAGE);
     const currentConfig = configModule.getConfig();
     const client = getClient(apiKey);
-    const hasImage = payload.parts.some((p) => p.inlineData);
-    const meta = [
-      `Modelo: ${currentConfig.aiModel}`,
-      `Appian: v${currentConfig.appianVersion}`,
-      'Temp: 0.1',
-      `Modo: ${payload.usedAutoTxt ? 'Auto-TXT' : 'Texto'}`,
-      `Imagen: ${hasImage ? 'Sí' : 'No'}`,
-      `Partes: ${payload.parts.length}`,
-    ].join(' | ');
-    addLog('INFO', 'GEMINI_REQ', 'Enviando petición a Gemini', meta);
+    addLog('INFO', 'GEMINI_REQ', 'Enviando petición a Gemini', formatRequestMeta(currentConfig, payload));
 
     const response = await client.models.generateContent({
       model: currentConfig.aiModel,
@@ -108,13 +115,12 @@ function createAiService(configModule, options = {}) {
     return parseStructuredResponse(response && response.text, configModule.getSailConfig());
   }
 
-  async function generate(payload) {
-    const key = computeFingerprint(payload.parts);
-    const cached = cache ? cache.get(key) : null;
-    if (cached) {
-      addLog('INFO', 'CACHE', 'Respuesta servida desde caché local (0 cuota consumida)');
-      return cached;
+  async function generate(payload, { skipCacheLookup = false } = {}) {
+    if (!skipCacheLookup) {
+      const cached = getCached(payload);
+      if (cached) return cached;
     }
+    const key = cacheKey(payload);
     let lastError;
     for (let attempt = 0; attempt < maxAttempts; attempt += 1) {
       try {
@@ -132,7 +138,7 @@ function createAiService(configModule, options = {}) {
     throw lastError;
   }
 
-  return { generate, cache };
+  return { generate, getCached, cache };
 }
 
 module.exports = { createAiService, AiProviderError, parseStructuredResponse, PROVIDER_ERROR_MESSAGE };

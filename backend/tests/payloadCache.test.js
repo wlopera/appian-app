@@ -88,3 +88,21 @@ test('backoff crece exponencialmente y errores de autenticación no se reintenta
     fixture.cleanup();
   }
 });
+
+test('caché incluye aiModel y appianVersion en la huella para evitar respuestas obsoletas', async () => {
+  const fixture = createFixture();
+  const stub = makeClient([JSON.stringify(VALID)]);
+  const aiService = createAiService(fixture.configModule, { getClient: stub.getClient });
+  try {
+    const payload = { parts: [{ text: 'Crea un formulario SAIL' }] };
+    await aiService.generate(payload);
+    fixture.configModule.updateConfig({ appianVersion: '26.3' });
+    await aiService.generate(payload);
+    fixture.configModule.updateConfig({ aiModel: 'gemini-3.5-flash' });
+    await aiService.generate(payload);
+    assert.equal(stub.calls.length, 3);
+    assert.deepEqual(aiService.cache.stats(), { hits: 0, misses: 3, size: 3 });
+  } finally {
+    fixture.cleanup();
+  }
+});

@@ -38,11 +38,7 @@ test('E2E: config -> Auto-TXT -> SAIL validado -> caché y cuota', async () => {
   try {
     const updated = await putConfig(server.baseUrl, { maxRequestsPerMinute: 5 });
     assert.equal(updated.status, 200);
-    const form = {
-      prompt: 'Crea un formulario SAIL',
-      autoTxtManual: true,
-      imageFile: { content: 'imagen', mimetype: 'image/png', filename: 'error.png' },
-    };
+    const form = { prompt: 'Crea un formulario SAIL', autoTxtManual: true, imageFile: { content: 'imagen', mimetype: 'image/png', filename: 'error.png' } };
     const first = await postProcess(server.baseUrl, form);
     const body = await first.json();
     assert.equal(first.status, 200);
@@ -52,9 +48,11 @@ test('E2E: config -> Auto-TXT -> SAIL validado -> caché y cuota', async () => {
     assert.equal(env.calls[0].config.responseMimeType, 'application/json');
     assert.equal(env.calls[0].contents.length, 2);
     const duplicate = await postProcess(server.baseUrl, form);
-    assert.equal((await duplicate.json()).data.codeOutput, SUCCESS.codeOutput);
+    const dupBody = await duplicate.json();
+    assert.equal(dupBody.data.codeOutput, SUCCESS.codeOutput);
+    assert.equal(dupBody.rateLimit.remaining, 4);
     assert.equal(env.index(), 1);
-    assert.equal(env.fixture.rateLimiter.getStatus().remaining, 3);
+    assert.equal(env.fixture.rateLimiter.getStatus().remaining, 4);
   } finally {
     await server.close();
     env.fixture.cleanup();
@@ -96,6 +94,9 @@ test('E2E: límite en caliente bloquea con 429 y cuenta regresiva', async () => 
     assert.equal(body.rateLimit.remaining, 0);
     assert.ok(body.rateLimit.resetInSeconds > 0);
     assert.equal(Number(blocked.headers.get('retry-after')), body.rateLimit.resetInSeconds);
+    const cachedHit = await postProcess(server.baseUrl, { prompt: 'Primera' });
+    assert.equal(cachedHit.status, 200);
+    assert.equal((await cachedHit.json()).rateLimit.remaining, 0);
     assert.equal(env.index(), 1);
   } finally {
     await server.close();

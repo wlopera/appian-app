@@ -32,17 +32,19 @@ function createRateLimiter(configModule, clock = () => Date.now()) {
     return { allowed: true, rateLimit: getStatus(now) };
   }
 
+  function sendRateLimited(res, rateLimit) {
+    res.set('Retry-After', String(rateLimit.resetInSeconds));
+    return res.status(429).json({
+      status: 'rate_limited',
+      message: RATE_LIMIT_MESSAGE,
+      rateLimit,
+    });
+  }
+
   function middleware(req, res, next) {
     const result = consume();
     req.rateLimit = result.rateLimit;
-    if (!result.allowed) {
-      res.set('Retry-After', String(result.rateLimit.resetInSeconds));
-      return res.status(429).json({
-        status: 'rate_limited',
-        message: RATE_LIMIT_MESSAGE,
-        rateLimit: result.rateLimit,
-      });
-    }
+    if (!result.allowed) return sendRateLimited(res, result.rateLimit);
     return next();
   }
 
@@ -50,7 +52,7 @@ function createRateLimiter(configModule, clock = () => Date.now()) {
     timestamps = [];
   }
 
-  return { consume, getStatus, middleware, reset };
+  return { consume, getStatus, middleware, sendRateLimited, reset };
 }
 
 module.exports = { createRateLimiter };

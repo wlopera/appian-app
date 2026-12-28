@@ -2,7 +2,7 @@
 
 ## 1. Arquitectura Modular (≤ 150 líneas/archivo, ≤ 30 líneas/función)
 1. **`ConfigModule`** (`backend/config/{appConfig.json,configModule.js,configValidator.js}` + `.secrets.json` `0600`): `getConfig()` y `updateConfig(partialData)` para `appianVersion`, `maxRequestsPerMinute`, `autoTxtLineThreshold`, `aiModel`, `ttsRate`; `apiKeyOverride` es solo escritura (nunca se devuelve ni registra).
-2. **`TrafficControlModule`** (`backend/middlewares/rateLimiter.js`): ventana deslizante de 60s ejecutada antes de la IA; no contabiliza reintentos internos.
+2. **`TrafficControlModule`** (`backend/middlewares/rateLimiter.js`): ventana deslizante de 60s ejecutada tras un miss de `payloadCache` y antes de la IA; hits de caché y reintentos internos no consumen cuota.
 3. **`PayloadNormalizerModule`** (`backend/middlewares/upload.js`, `backend/utils/{attachmentValidator.js,payloadNormalizer.js}`): valida límites MIME/bytes de `appConfig.json` y fija `usedAutoTxt`.
 4. **`AIOrchestratorModule`** (`backend/services/{aiInstructions.js,aiService.js}`, `backend/utils/{sailValidator.js,payloadCache.js}`): `@google/genai` (`temperature: 0.1`, `responseMimeType: 'application/json'`, `responseJsonSchema`), validación SAIL (sin `load(`/`with(`, paréntesis balanceados, sin claves legacy), caché SHA-256 con TTL y reintento único con backoff.
 5. **`ObservabilityModule`** (`backend/utils/logger.js`, `frontend/src/hooks/useSystemLogs.js`, `frontend/src/components/LogDrawer.jsx`): trazas en memoria (máx. 50 backend / 30 frontend) vía `GET|DELETE /api/logs`.
@@ -17,7 +17,7 @@
 - **Backend tests:** `backend/tests/{aiService,config,e2e,lineAudit,payloadCache,payloadNormalizer,process,rateLimiter,sailValidator,uploadLimits}.test.js` + `backend/tests/helpers/{fixture.js,processForm.js}`.
 - **Frontend base:** `frontend/index.html`, `frontend/vite.config.js`, `frontend/eslint.config.js`, `frontend/src/{main.jsx,App.jsx,index.css}`, `frontend/src/styles/themes.css`, `frontend/src/config/uiConfig.js`.
 - **Frontend hooks/services/utils:** `frontend/src/hooks/{useAppState,useMediaIO,useRateCountdown,useSystemLogs,useTheme}.js`, `frontend/src/services/apiService.js`, `frontend/src/utils/{ttsSanitizer.js,ttsSanitizer.test.js,workspaceProps.js}`.
-- **Frontend UI:** `frontend/src/components/{AppHeader,AppWorkspace,CodeEditorBox,ConfigModal,EditableSelect,ImagePreview,InputPanel,LogDrawer,OutputPanel,UiIcons}.jsx`.
+- **Frontend UI:** `frontend/src/components/{AppHeader,AppWorkspace,AutoTxtSwitch,CodeEditorBox,ConfigModal,EditableSelect,ImagePreview,InputPanel,LogDrawer,OutputPanel,UiIcons}.jsx`.
 - **Skills / Specs:** `.agents/skills/{ai-contract-guard,appian-sail-expert,ui-theme-guard}/SKILL.md`, `plan/{PROJECT_SPEC_aprobado.md,UI_THEME_SPEC.md,PROJECT_SPEC.md}`.
 
 ## 3. Flujo de Eventos y Estados
@@ -25,8 +25,8 @@
 | :--- | :--- | :--- | :--- |
 | `CONFIG_UPDATED` | Guardar en `ConfigModal` | `{ appianVersion, maxRequestsPerMinute, autoTxtLineThreshold, aiModel, ttsRate, apiKeyOverride? }` | Persiste y recarga en caliente (`400 invalid_config` si falla validación). |
 | `PAYLOAD_THRESHOLD_EXCEEDED` | Líneas > `autoTxtLineThreshold` | `{ rawText, lineCount }` | Empaqueta en `.txt` en memoria y marca `usedAutoTxt: true`. |
-| `AUTO_TXT_TOGGLED` | Campo `autoTxtManual` (API) | `{ enabled: boolean }` | Soportado en backend; UI actual activa Auto-TXT por umbral o archivo `.txt`. |
-| `AI_REQUEST_SUBMITTED` | Clic `Enviar` / `Ctrl + Enter` | `FormData` (`prompt`, adjuntos, `autoTxtManual`) | Estado `LOADING` → `rateLimiter` → `normalizePayload` → `aiService`. |
+| `AUTO_TXT_TOGGLED` | Interruptor `AutoTxtSwitch` en `InputPanel` / campo `autoTxtManual` | `{ enabled: boolean }` | Activa o desactiva `autoTxtManual` en UI, sincroniza el indicador `Auto-TXT activo` y lo envía al backend. |
+| `AI_REQUEST_SUBMITTED` | Clic `Enviar` / `Ctrl + Enter` | `FormData` (`prompt`, adjuntos, `autoTxtManual`) | Estado `LOADING` → `normalizePayload` → `payloadCache` (hit sin cuota) → `rateLimiter` → `aiService`. |
 | `RATE_LIMIT_REACHED` | Peticiones ≥ `maxRequestsPerMinute` | `{ resetInSeconds, remaining: 0 }` | HTTP `429`, header `Retry-After` y cuenta regresiva en UI. |
 | `AI_PROVIDER_ERROR` | JSON/SAIL inválido o error transitorio | `{ attempt: 1 }` | Reintento único con backoff (sin consumir cuota local); luego HTTP `502`/`503`. |
 | `AI_RESPONSE_RECEIVED` | Respuesta válida o hit de caché | `{ spokenSummary, codeOutput, usedAutoTxt }` | Renderiza explicación y código; habilita TTS solo de `spokenSummary`. |
@@ -66,7 +66,7 @@
 ## 5. Tabla de Lectura Mínima por Área (Ahorro de Tokens)
 | Área del cambio | Skill a cargar | Archivos exactos a abrir | Validación recomendada |
 | :--- | :--- | :--- | :--- |
-| Config / Ajustes | `ai-contract-guard` | `backend/config/{appConfig.json,configModule.js,configValidator.js}`, `frontend/src/components/ConfigModal.jsx` | `npm run lint && npm test` |
+| Config / Ajustes | `ai-contract-guard` | `backend/config/{appConfig.json,configModule.js,configValidator.js}`, `frontend/src/components/ConfigModal.jsx`, `frontend/src/config/uiConfig.js` | `npm run lint && npm test` |
 | Cuota / HTTP 429 | `ai-contract-guard` | `backend/middlewares/rateLimiter.js`, `frontend/src/hooks/useRateCountdown.js` | `npm --prefix backend test` |
 | Auto-TXT / Adjuntos | `ai-contract-guard` | `backend/middlewares/upload.js`, `backend/utils/{attachmentValidator.js,payloadNormalizer.js}` | `npm --prefix backend test` |
 | IA / SAIL / Caché | `appian-sail-expert` + `ai-contract-guard` | `backend/services/{aiInstructions.js,aiService.js}`, `backend/utils/{sailValidator.js,payloadCache.js}` | `npm --prefix backend run lint && npm --prefix backend test` |

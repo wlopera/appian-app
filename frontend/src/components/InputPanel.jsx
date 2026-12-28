@@ -1,6 +1,7 @@
 import { useRef } from 'react';
 import { FORM } from '../config/uiConfig';
 import { countLines } from '../utils/ttsSanitizer';
+import AutoTxtSwitch from './AutoTxtSwitch';
 import ImagePreview from './ImagePreview';
 import { FileTextIcon, ImageIcon, MicIcon } from './UiIcons';
 
@@ -48,7 +49,7 @@ function InputHeader({ countdown, isLoading, blocked, onClear, onSubmit }) {
   );
 }
 
-function InputActions({ media, textInputRef, imageInputRef, onAutoTxtFileChange, onImageFileChange }) {
+function InputActions({ media, textInputRef, imageInputRef, onAutoTxtFileChange, onImageFileChange, autoTxtManual, isLoading, onAutoTxtManualChange }) {
   const dictateClass = media.isListening
     ? 'theme-transition inline-flex cursor-pointer items-center gap-1.5 rounded-[var(--radius-btn-secondary)] border border-[var(--status-error-border)] bg-[var(--status-error-bg)] px-3 py-1.5 text-xs font-medium text-[var(--status-error)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]'
     : `${SECONDARY_BTN} disabled:cursor-not-allowed disabled:opacity-40`;
@@ -69,18 +70,19 @@ function InputActions({ media, textInputRef, imageInputRef, onAutoTxtFileChange,
         <span>Adjuntar imagen</span>
       </button>
       <input ref={imageInputRef} type="file" accept={FORM.acceptedImageAttachments} className="hidden" onChange={(e) => onImageFileChange(e.target.files?.[0] || null)} />
+      <AutoTxtSwitch checked={Boolean(autoTxtManual)} disabled={isLoading} onToggle={onAutoTxtManualChange} />
     </div>
   );
 }
 
 export default function InputPanel({
   prompt, onPromptChange, autoTxtFile, onAutoTxtFileChange, imageFile, onImageFileChange,
-  autoTxtLineThreshold, isLoading, countdown, onSubmit, onClear, media,
+  autoTxtLineThreshold, autoTxtManual, onAutoTxtManualChange, isLoading, countdown, onSubmit, onClear, media,
 }) {
   const textInputRef = useRef(null);
   const imageInputRef = useRef(null);
   const lineCount = countLines(prompt);
-  const previewAutoTxt = autoTxtLineThreshold > 0 && lineCount > autoTxtLineThreshold;
+  const previewAutoTxt = Boolean(autoTxtManual) || (autoTxtLineThreshold > 0 && lineCount > autoTxtLineThreshold);
   const blocked = isLoading || countdown > 0 || !prompt.trim();
 
   const handlePaste = (e) => {
@@ -123,7 +125,7 @@ export default function InputPanel({
           </span>
         )}
       </div>
-      <InputActions media={media} textInputRef={textInputRef} imageInputRef={imageInputRef} onAutoTxtFileChange={onAutoTxtFileChange} onImageFileChange={onImageFileChange} />
+      <InputActions media={media} textInputRef={textInputRef} imageInputRef={imageInputRef} onAutoTxtFileChange={onAutoTxtFileChange} onImageFileChange={onImageFileChange} autoTxtManual={autoTxtManual} isLoading={isLoading} onAutoTxtManualChange={onAutoTxtManualChange} />
       {(autoTxtFile || imageFile) && (
         <div className="mt-3 flex flex-wrap gap-2">
           {autoTxtFile && <AttachmentChip name={autoTxtFile.name} onRemove={() => onAutoTxtFileChange(null)} />}

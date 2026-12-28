@@ -39,7 +39,7 @@ export function useAppState() {
   }, []);
 
   const handleSubmit = async () => {
-    media.stopSpeech?.();
+    media.stopSpeaking?.();
     setUi((prev) => ({ ...prev, loading: true, message: '', result: null }));
     addLocalLog('INFO', 'FRONTEND', 'Enviando consulta a /api/process...', input.imageFile ? `Con imagen: ${input.imageFile.name}` : null);
     try {
@@ -67,7 +67,7 @@ export function useAppState() {
   };
 
   const handleClearAll = () => {
-    media.stopSpeech?.();
+    media.stopSpeaking?.();
     if (media.isListening) media.stopDictation?.();
     setInput(INITIAL_INPUT);
     setUi((prev) => ({ ...prev, result: null, message: '' }));

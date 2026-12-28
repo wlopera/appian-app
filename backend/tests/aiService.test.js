@@ -1,7 +1,7 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const { createAiService, AiProviderError, parseStructuredResponse } = require('../services/aiService');
-const { RESPONSE_JSON_SCHEMA, SYSTEM_INSTRUCTION } = require('../services/aiInstructions');
+const { RESPONSE_JSON_SCHEMA, buildSystemInstruction } = require('../services/aiInstructions');
 const { createFixture } = require('./helpers/fixture');
 
 function makeStub(responses) {
@@ -32,8 +32,10 @@ test('schema canónico y systemInstruction inyectan reglas SAIL y campos requeri
   assert.equal(RESPONSE_JSON_SCHEMA.properties.spokenSummary.type, 'string');
   assert.equal(RESPONSE_JSON_SCHEMA.properties.spokenSummary.nullable, false);
   assert.equal(RESPONSE_JSON_SCHEMA.properties.codeOutput.nullable, false);
-  assert.ok(SYSTEM_INSTRUCTION.includes('a!localVariables()'));
-  assert.ok(SYSTEM_INSTRUCTION.includes('property(ri!data'));
+  const instruction = buildSystemInstruction('26.9');
+  assert.ok(instruction.includes('Appian 26.9'));
+  assert.ok(instruction.includes('a!localVariables()'));
+  assert.ok(instruction.includes('property(ri!data'));
 });
 
 test('generateContent usa responseMimeType, schema y modelo de ConfigModule', async () => {
@@ -47,7 +49,7 @@ test('generateContent usa responseMimeType, schema y modelo de ConfigModule', as
     assert.equal(stub.calls[0].model, fixture.configModule.getConfig().aiModel);
     assert.equal(stub.calls[0].config.responseMimeType, 'application/json');
     assert.deepEqual(stub.calls[0].config.responseJsonSchema, RESPONSE_JSON_SCHEMA);
-    assert.equal(stub.calls[0].config.systemInstruction, SYSTEM_INSTRUCTION);
+    assert.equal(stub.calls[0].config.systemInstruction, buildSystemInstruction(fixture.configModule.getConfig().appianVersion));
   } finally {
     fixture.cleanup();
   }

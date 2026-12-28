@@ -14,12 +14,7 @@
 - **Build frontend:** `npm --prefix frontend run build`.
 
 ## 3. Observaciones / Pendientes Técnicos Conocidos
-- `frontend/src/components/ConfigModal.jsx` está en **149/150 líneas**; extraer `APPIAN_VERSIONS` y `GEMINI_MODELS` a `frontend/src/config/uiConfig.js` antes de añadir código.
-- `frontend/src/hooks/useAppState.js` invoca `media.stopSpeech?.()`, pero `frontend/src/hooks/useMediaIO.js` exporta `stopSpeaking`.
-- En `backend/aiRoutes.js`, `rateLimiter.middleware` corre antes de `payloadCache` (un hit de caché ahorra cuota de Gemini pero descuenta 1 punto local).
-- `frontend/src/components/InputPanel.jsx` recibe `autoTxtManual`/`onAutoTxtManualChange` sin interruptor visible (Auto-TXT en UI opera por umbral de líneas o adjunto `.txt`).
 - Compresión de imágenes no implementada (actualmente validación estricta MIME + límite de 2 MB).
-- Tests backend desfasados (6 fallos preexistentes en `npm --prefix backend test`, 34/40 pass): `aiService.test.js` (2, espera `SYSTEM_INSTRUCTION` en vez de `buildSystemInstruction`), `config.test.js` (2, falta `appianVersion`), `sailValidator.test.js` (1, espera `SailValidationError` tras sanitización) y `lineAudit.test.js` (1, `backend/services/aiService.js` → `singleAttempt` 33/30 líneas).
 
 ## 4. Bitácora Reciente (máx. 15 filas)
 > **Regla de poda:** al superar 15 filas, compactar las más antiguas en 1 línea de hito o moverlas a `plan/HISTORIAL.md`.
@@ -29,3 +24,8 @@
 | Base | Módulo | Core Fases 0–4: config en caliente, rate limiter, Auto-TXT, Gemini JSON Schema, validador SAIL, caché, STT/TTS, trazas y tests | `backend/*`, `frontend/src/*` |
 | Base | UI | Rediseño Dual Theme Fases UI-1 a UI-5 (`dark`/`light`, anti-FOUC, tokens CSS, `LogDrawer` flotante) | `themes.css`, `useTheme.js`, `components/*` |
 | 2026-12-28 | Docs | Reingeniería de `.md` y skills: cierre documental automático, `resumen.md`, guía genérica portable y skill `appian-sail-expert` | `AGENTS.md`, `rules.md`, `archivos.md`, `resumen.md`, `guia_optimizada.md`, `.agents/skills/*` |
+| 2026-12-28 | Bugfix | Corregida invocación TTS (`media.stopSpeech` → `media.stopSpeaking`) en `handleSubmit` y `handleClearAll` | `frontend/src/hooks/useAppState.js` |
+| 2026-12-28 | Refactor | Extraídas `APPIAN_VERSIONS` y `GEMINI_MODELS` de `ConfigModal.jsx` (149→140 líneas) a `uiConfig.js` | `ConfigModal.jsx`, `uiConfig.js` |
+| 2026-12-28 | Fix/Tests | Refactorizado `singleAttempt` (≤30 líneas) y alineados los 6 tests backend (`40/40 PASS`) | `aiService.js`, `fixture.js`, `aiService.test.js`, `config.test.js`, `sailValidator.test.js` |
+| 2026-12-28 | UI | Añadido interruptor manual Auto-TXT accesible con tokens Dual Theme en InputPanel | `AutoTxtSwitch.jsx`, `InputPanel.jsx` |
+| 2026-12-28 | Backend | Evaluada `payloadCache` antes de `rateLimiter` en `/api/process` (hits no consumen cuota) e incluida config en huella | `aiRoutes.js`, `aiService.js`, `rateLimiter.js`, `e2e.test.js`, `payloadCache.test.js` |

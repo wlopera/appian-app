@@ -23,6 +23,7 @@ test('GET /api/config cumple el contrato canónico y no expone secretos', async 
     assert.equal(response.status, 200);
     assert.deepEqual(Object.keys(body).sort(), [...CANONICAL_KEYS].sort());
     assert.equal(body.apiKeyOverride, null);
+    assert.equal(body.appianVersion, defaults.appianVersion);
     assert.equal(body.maxRequestsPerMinute, defaults.maxRequestsPerMinute);
     assert.equal(body.autoTxtLineThreshold, defaults.autoTxtLineThreshold);
     assert.equal(body.aiModel, defaults.aiModel);
@@ -38,6 +39,7 @@ test('PUT /api/config actualiza en caliente y persiste en disco', async () => {
   const server = await startServer(fixture.app);
   try {
     const patch = {
+      appianVersion: '26.3',
       maxRequestsPerMinute: 3,
       autoTxtLineThreshold: 40,
       ttsRate: 1.25,
@@ -50,6 +52,7 @@ test('PUT /api/config actualiza en caliente y persiste en disco', async () => {
       configPath: fixture.configPath,
       secretsPath: fixture.secretsPath,
     });
+    assert.equal(reloaded.getConfig().appianVersion, '26.3');
     assert.equal(reloaded.getConfig().maxRequestsPerMinute, 3);
     assert.equal(reloaded.getConfig().autoTxtLineThreshold, 40);
   } finally {

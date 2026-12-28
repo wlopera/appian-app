@@ -56,9 +56,13 @@ test('rechaza sintaxis obsoleta, paréntesis desbalanceados y código en spokenS
       codeOutput: 'a!localVariables(local!x: 1',
     }, sailConfig), SailValidationError);
     assert.throws(() => validateSailOutput({
-      spokenSummary: 'Usa a!localVariables para crear la variable.',
+      spokenSummary: 'Usa fp!data para leer el dato.',
       codeOutput: VALID.codeOutput,
     }, sailConfig), SailValidationError);
+    assert.equal(validateSailOutput({
+      spokenSummary: 'Usa a!localVariables para crear la variable.',
+      codeOutput: VALID.codeOutput,
+    }, sailConfig).spokenSummary, 'Usa localVariables para crear la variable.');
   } finally {
     fixture.cleanup();
   }

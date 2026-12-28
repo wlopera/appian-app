@@ -6,6 +6,7 @@ const { createApp } = require('../../server');
 
 const SOURCE_CONFIG = path.join(__dirname, '..', '..', 'config', 'appConfig.json');
 const CANONICAL_KEYS = [
+  'appianVersion',
   'maxRequestsPerMinute',
   'autoTxtLineThreshold',
   'aiModel',
