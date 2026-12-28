@@ -44,7 +44,8 @@ test('E2E: config -> Auto-TXT -> SAIL validado -> caché y cuota', async () => {
     assert.equal(first.status, 200);
     assert.deepEqual(Object.keys(body).sort(), ['data', 'meta', 'rateLimit', 'status']);
     assert.deepEqual(body.data, { ...SUCCESS, usedAutoTxt: true });
-    assert.deepEqual(body.meta, { urlExtractionStatus: 'none' });
+    assert.equal(body.meta.urlExtractionStatus, 'none');
+    assert.equal(body.meta.geminiTrace.fromCache, false);
     assert.equal(body.rateLimit.remaining, 4);
     assert.equal(env.calls[0].config.responseMimeType, 'application/json');
     assert.equal(env.calls[0].contents.length, 2);
@@ -70,10 +71,10 @@ test('E2E: SAIL inválido persistente agota el reintento y devuelve 502', async 
   try {
     const response = await postProcess(server.baseUrl, { prompt: 'Genera SAIL' });
     assert.equal(response.status, 502);
-    assert.deepEqual(await response.json(), {
-      status: 'provider_error',
-      message: 'No se pudo obtener una respuesta válida del proveedor de IA.',
-    });
+    const body = await response.json();
+    assert.equal(body.status, 'provider_error');
+    assert.equal(body.message, 'No se pudo obtener una respuesta válida del proveedor de IA.');
+    assert.equal(body.meta.geminiTrace.attempts, 2);
     assert.equal(env.index(), 2);
     assert.equal(env.delays.length, 1);
   } finally {

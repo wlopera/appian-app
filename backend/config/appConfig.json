@@ -76,5 +76,10 @@
   "urlAllowedContentTypes": [
     "text/html",
     "text/plain"
-  ]
+  ],
+  "trace": {
+    "enabled": true,
+    "maxPartChars": 20000,
+    "maxSystemInstructionChars": 12000
+  }
 }

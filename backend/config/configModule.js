@@ -64,6 +64,14 @@ class ConfigModule {
     return this.settings.sail;
   }
 
+  getTraceConfig() {
+    return this.settings.trace || {
+      enabled: true,
+      maxPartChars: 20000,
+      maxSystemInstructionChars: 12000,
+    };
+  }
+
   getUrlExtractionConfig() {
     return {
       timeoutMs: this.settings.urlFetchTimeoutMs,

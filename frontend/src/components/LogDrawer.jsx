@@ -42,35 +42,39 @@ function LogRow({ log }) {
   );
 }
 
-function LogPanel({ logs, panelRef, onRefresh, onClear, onClose }) {
+function LogPanelHeader({ count, eventLabel, onRefresh, onClear, onClose }) {
+  return (
+    <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border-subtle)] px-4 py-2.5 text-xs">
+      <div className="flex min-w-0 items-center gap-2">
+        <TerminalIcon className="h-3.5 w-3.5 shrink-0 text-[var(--text-secondary)]" />
+        <span className="font-semibold text-[var(--text-primary)]">Trazas</span>
+        <span className="truncate text-[var(--text-secondary)]">({count} {eventLabel})</span>
+      </div>
+      <div className="flex shrink-0 items-center gap-1">
+        <button type="button" onClick={onRefresh} className={ACTION_BTN}>Actualizar</button>
+        <button type="button" onClick={onClear} className={`${ACTION_BTN} text-[var(--status-error)] hover:text-[var(--status-error)]`}>Limpiar</button>
+        <button type="button" onClick={onClose} aria-label="Cerrar trazas" title="Cerrar trazas" className={ACTION_BTN}>
+          <CloseIcon className="h-3.5 w-3.5" />
+        </button>
+      </div>
+    </div>
+  );
+}
+
+function LogPanel({ logs, eventLabel, panelRef, onRefresh, onClear, onClose }) {
   return (
     <div
       role="dialog"
       aria-modal="true"
       aria-label="Consola de trazas"
-      className="theme-transition fixed inset-0 z-40 flex items-end justify-center bg-[var(--bg-drawer-backdrop)] p-4"
+      className="theme-transition fixed inset-0 z-40 flex items-end bg-[var(--bg-drawer-backdrop)]"
     >
       <div
         ref={panelRef}
-        className="theme-transition flex max-h-80 w-[min(80rem,calc(100vw-2rem))] flex-col overflow-hidden rounded-[var(--radius-card)] border border-[var(--border-drawer)] bg-[var(--bg-card)] shadow-[var(--shadow-popover)]"
+        className="theme-transition flex max-h-[min(20rem,65vh)] w-full flex-col overflow-hidden border-t border-[var(--border-drawer)] bg-[var(--bg-card)] shadow-[var(--shadow-popover)]"
       >
-        <div className="flex items-center justify-between gap-2 border-b border-[var(--border-subtle)] px-3.5 py-2.5 text-xs">
-          <div className="flex items-center gap-2">
-            <TerminalIcon className="h-3.5 w-3.5 text-[var(--text-secondary)]" />
-            <span className="font-semibold text-[var(--text-primary)]">Trazas</span>
-            <span className="rounded-[var(--radius-chip)] bg-[var(--bg-btn-secondary)] px-2 py-0.5 text-[11px] text-[var(--text-secondary)]">
-              {logs.length}
-            </span>
-          </div>
-          <div className="flex items-center gap-1">
-            <button type="button" onClick={onRefresh} className={ACTION_BTN}>Actualizar</button>
-            <button type="button" onClick={onClear} className={`${ACTION_BTN} text-[var(--status-error)] hover:text-[var(--status-error)]`}>Limpiar</button>
-            <button type="button" onClick={onClose} aria-label="Cerrar trazas" className={ACTION_BTN}>
-              <CloseIcon className="h-3.5 w-3.5" />
-            </button>
-          </div>
-        </div>
-        <div className="theme-transition log-drawer-body space-y-1.5 overflow-y-auto px-3.5 py-2.5 font-mono text-xs">
+        <LogPanelHeader count={logs.length} eventLabel={eventLabel} onRefresh={onRefresh} onClear={onClear} onClose={onClose} />
+        <div className="theme-transition log-drawer-body space-y-1.5 overflow-y-auto px-4 py-2.5 font-mono text-xs">
           {logs.length === 0 ? (
             <p className="py-2 text-[var(--text-secondary)]">Sin trazas registradas.</p>
           ) : (
@@ -92,26 +96,25 @@ export default function LogDrawer({ logs, onClear, onRefresh }) {
   if (isOpen) {
     return (
       <LogPanel
-        logs={logs}
-        panelRef={panelRef}
-        onRefresh={onRefresh}
-        onClear={onClear}
-        onClose={() => setIsOpen(false)}
+        logs={logs} eventLabel={eventLabel} panelRef={panelRef}
+        onRefresh={onRefresh} onClear={onClear} onClose={() => setIsOpen(false)}
       />
     );
   }
 
   return (
-    <div className="fixed bottom-4 left-4 z-40">
+    <div className="fixed inset-x-0 bottom-0 z-40">
       <button
-        type="button"
-        onClick={() => setIsOpen(true)}
-        aria-expanded={false}
-        className="theme-transition inline-flex cursor-pointer items-center gap-2 rounded-[var(--radius-btn-secondary)] border border-[var(--border-subtle)] bg-[var(--bg-card)] px-3.5 py-2 text-xs font-medium text-[var(--text-primary)] shadow-[var(--shadow-card)] hover:bg-[var(--bg-btn-secondary)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]"
+        type="button" onClick={() => setIsOpen(true)} aria-expanded={false}
+        aria-label={`Maximizar trazas (${logs.length} ${eventLabel})`} title="Maximizar trazas"
+        className="theme-transition flex w-full cursor-pointer items-center justify-between gap-3 border-t border-[var(--border-drawer)] bg-[var(--bg-card)] px-4 py-2.5 text-xs font-medium text-[var(--text-primary)] shadow-[var(--shadow-popover)] hover:bg-[var(--bg-btn-secondary)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--focus-ring)]"
       >
-        <TerminalIcon className="h-3.5 w-3.5 text-[var(--text-secondary)]" />
-        <span>Trazas ({logs.length} {eventLabel})</span>
-        <ChevronIcon className="h-3.5 w-3.5 rotate-180 text-[var(--text-secondary)] transition-transform" />
+        <span className="flex min-w-0 items-center gap-2">
+          <TerminalIcon className="h-3.5 w-3.5 shrink-0 text-[var(--text-secondary)]" />
+          <span className="font-semibold text-[var(--text-primary)]">Trazas</span>
+          <span className="truncate text-[var(--text-secondary)]">({logs.length} {eventLabel})</span>
+        </span>
+        <ChevronIcon className="h-4 w-4 shrink-0 rotate-180 text-[var(--text-secondary)] transition-transform" />
       </button>
     </div>
   );

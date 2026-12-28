@@ -8,16 +8,19 @@ const {
   PayloadError,
 } = require('./utils/payloadNormalizer');
 const { PROVIDER_ERROR_MESSAGE } = require('./services/aiService');
+const { buildErrorMeta, resolveSuccessMeta } = require('./utils/geminiTrace');
 const { addLog, getLogs, clearLogs, formatUrlForLog } = require('./utils/logger');
 
-function handleProcessError(res, error) {
+function handleProcessError(res, error, context = {}) {
   if (error instanceof PayloadError || (error && error.name === 'MulterError')) {
     addLog('WARN', 'PAYLOAD', error.message);
-    return res.status(400).json({ status: 'invalid_request', message: error.message });
+    const meta = context.configModule ? buildErrorMeta({ configModule: context.configModule, payload: context.payload, req: context.req }) : null;
+    return res.status(400).json({ status: 'invalid_request', message: error.message, ...(meta ? { meta } : {}) });
   }
   if (error && error.name === 'AiProviderError') {
     addLog('ERROR', 'GEMINI', error.message, `HTTP ${error.httpStatus}`);
-    return res.status(error.httpStatus).json({ status: 'provider_error', message: PROVIDER_ERROR_MESSAGE });
+    const meta = context.configModule ? buildErrorMeta({ configModule: context.configModule, payload: context.payload, trace: error.trace || null, req: context.req }) : null;
+    return res.status(error.httpStatus).json({ status: 'provider_error', message: PROVIDER_ERROR_MESSAGE, ...(meta ? { meta } : {}) });
   }
   addLog('ERROR', 'SERVER', error.message || 'Error interno del servidor');
   return res.status(500).json({ status: 'internal_error', message: 'Error interno del servidor.' });
@@ -81,23 +84,22 @@ function sendCachedResponse(res, payload, rawCached, rateLimiter) {
 
 function createProcessHandler({ configModule, rateLimiter, aiService, urlExtractor }) {
   return async (req, res) => {
+    let activePayload = null;
     try {
       const payload = normalizePayload(req, configModule);
+      activePayload = payload;
       const rawCached = aiService.getCached ? aiService.getCached(payload) : null;
       if (rawCached) return sendCachedResponse(res, payload, rawCached, rateLimiter);
       const quota = rateLimiter.consume();
-      if (!quota.allowed) return rateLimiter.sendRateLimited(res, quota.rateLimit);
+      if (!quota.allowed) return rateLimiter.sendRateLimited(res, quota.rateLimit, buildErrorMeta({ configModule, payload }));
       const enriched = await resolveUrlContext(payload, configModule, urlExtractor);
-      const data = await aiService.generate(enriched, { skipCacheLookup: true, cachePayload: payload });
+      activePayload = enriched;
+      const rawResult = await aiService.generate(enriched, { skipCacheLookup: true, cachePayload: payload, withMeta: true });
+      const { data, meta } = resolveSuccessMeta(rawResult, enriched, configModule);
       addLog('INFO', 'API', 'Consulta procesada exitosamente', buildSuccessDetail(payload, enriched));
-      return res.json({
-        status: 'success',
-        data: { ...data, usedAutoTxt: payload.usedAutoTxt },
-        meta: { urlExtractionStatus: enriched.urlExtractionStatus },
-        rateLimit: quota.rateLimit,
-      });
+      return res.json({ status: 'success', data: { ...data, usedAutoTxt: payload.usedAutoTxt }, meta, rateLimit: quota.rateLimit });
     } catch (error) {
-      return handleProcessError(res, error);
+      return handleProcessError(res, error, { req, payload: activePayload, configModule });
     }
   };
 }

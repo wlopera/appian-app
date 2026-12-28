@@ -17,17 +17,19 @@ async function parseBody(response) {
 }
 
 function toResult(response, payload) {
-  const rateLimit = payload.rateLimit || null;
+  const safePayload = payload || {};
+  const rateLimit = safePayload.rateLimit || null;
   const retryAfterSeconds = Number(response.headers.get('Retry-After'))
     || rateLimit?.resetInSeconds
     || 0;
   return {
     ok: response.ok,
-    status: payload.status,
-    message: payload.message || DEFAULT_ERROR_MESSAGE,
-    body: payload,
-    data: payload.data || null,
-    meta: payload.meta || null,
+    httpStatus: response.status,
+    status: safePayload.status,
+    message: safePayload.message || DEFAULT_ERROR_MESSAGE,
+    body: safePayload,
+    data: safePayload.data || null,
+    meta: safePayload.meta || null,
     rateLimit,
     retryAfterSeconds,
   };
@@ -93,6 +95,12 @@ export async function processRequest(input) {
     });
     return toResult(response, payload);
   } catch {
-    return { ok: false, message: DEFAULT_ERROR_MESSAGE };
+    return {
+      ok: false,
+      httpStatus: null,
+      status: 'network_error',
+      message: DEFAULT_ERROR_MESSAGE,
+      meta: null,
+    };
   }
 }

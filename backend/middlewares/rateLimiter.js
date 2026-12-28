@@ -32,13 +32,11 @@ function createRateLimiter(configModule, clock = () => Date.now()) {
     return { allowed: true, rateLimit: getStatus(now) };
   }
 
-  function sendRateLimited(res, rateLimit) {
+  function sendRateLimited(res, rateLimit, meta = null) {
     res.set('Retry-After', String(rateLimit.resetInSeconds));
-    return res.status(429).json({
-      status: 'rate_limited',
-      message: RATE_LIMIT_MESSAGE,
-      rateLimit,
-    });
+    const body = { status: 'rate_limited', message: RATE_LIMIT_MESSAGE, rateLimit };
+    if (meta) body.meta = meta;
+    return res.status(429).json(body);
   }
 
   function middleware(req, res, next) {

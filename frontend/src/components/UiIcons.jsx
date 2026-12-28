@@ -35,7 +35,6 @@ export function SettingsIcon({ className = 'h-4 w-4' }) {
   );
 }
 
-
 export function MicIcon({ className = 'h-3.5 w-3.5' }) {
   return (
     <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -117,6 +116,33 @@ export function BugIcon({ className = 'h-3.5 w-3.5' }) {
       <rect x="8" y="6" width="8" height="13" rx="4" />
       <path d="M9 6V4.5a3 3 0 0 1 6 0V6" />
       <path d="M8 10H4M8 14H4M16 10h4M16 14h4M7 7 5 5M17 7l2-2M7 17l-2 2M17 17l2 2" />
+    </svg>
+  );
+}
+
+export function HistoryIcon({ className = 'h-4 w-4' }) {
+  return (
+    <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M3 12a9 9 0 1 0 3-6.7L3 8" />
+      <path d="M3 3v5h5" />
+      <polyline points="12 7 12 12 15 14" />
+    </svg>
+  );
+}
+
+export function CopyIcon({ className = 'h-3.5 w-3.5' }) {
+  return (
+    <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <rect x="9" y="9" width="13" height="13" rx="2" />
+      <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
+    </svg>
+  );
+}
+
+export function CheckIcon({ className = 'h-3.5 w-3.5' }) {
+  return (
+    <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <polyline points="20 6 9 17 4 12" />
     </svg>
   );
 }

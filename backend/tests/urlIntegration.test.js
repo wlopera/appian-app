@@ -72,13 +72,15 @@ test('E2E URL extracted: inyecta contenido, excluye Auto-TXT, oculta query y usa
     const prompt = 'Resume https://docs.appian.com/suite/help/26.9/sail.html?token=abc';
     const first = await (await postProcess(server.baseUrl, { prompt })).json();
     assert.equal(first.data.usedAutoTxt, false);
-    assert.deepEqual(first.meta, { urlExtractionStatus: 'extracted' });
+    assert.equal(first.meta.urlExtractionStatus, 'extracted');
+    assert.equal(first.meta.geminiTrace.fromCache, false);
     assert.ok(stub.calls[0].contents.some((p) => p.text && p.text.includes('[CONTENIDO_URL_EXTRAIDO:')));
     assert.ok(stub.calls[0].config.responseJsonSchema);
     const logs = getLogs().filter((entry) => entry.source === 'URL_EXTRACT');
     assert.equal(logs[0].detail, 'https://docs.appian.com/suite/help/26.9/sail.html');
     const second = await (await postProcess(server.baseUrl, { prompt })).json();
-    assert.deepEqual(second.meta, { urlExtractionStatus: 'extracted' });
+    assert.equal(second.meta.urlExtractionStatus, 'extracted');
+    assert.equal(second.meta.geminiTrace.fromCache, true);
     assert.equal(second.rateLimit.remaining, first.rateLimit.remaining);
     assert.equal(extractorCalls, 1);
     assert.equal(stub.calls.length, 1);
@@ -99,7 +101,8 @@ test('E2E URL fallback_search activa googleSearch y registra trazas', async () =
     const response = await postProcess(server.baseUrl, { prompt: 'Explica https://docs.appian.com/blocked' });
     const body = await response.json();
     assert.equal(response.status, 200);
-    assert.deepEqual(body.meta, { urlExtractionStatus: 'fallback_search' });
+    assert.equal(body.meta.urlExtractionStatus, 'fallback_search');
+    assert.equal(body.meta.geminiTrace.usedGoogleSearchFallback, true);
     assert.deepEqual(stub.calls[0].config.tools, [{ googleSearch: {} }]);
     assert.equal('responseMimeType' in stub.calls[0].config, false);
     assert.equal('responseJsonSchema' in stub.calls[0].config, false);
@@ -125,7 +128,7 @@ test('E2E URL bloqueada devuelve failed sin googleSearch y 429 evita fetch', asy
   try {
     const first = await postProcess(server.baseUrl, { prompt: 'Lee http://169.254.169.254/latest' });
     assert.equal(first.status, 200);
-    assert.deepEqual((await first.json()).meta, { urlExtractionStatus: 'failed' });
+    assert.equal((await first.json()).meta.urlExtractionStatus, 'failed');
     assert.equal('tools' in stub.calls[0].config, false);
     assert.ok(stub.calls[0].config.responseJsonSchema);
     assert.ok(getLogs().some((entry) => entry.level === 'WARN' && entry.source === 'URL_EXTRACT'));

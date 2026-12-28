@@ -14,7 +14,12 @@ test('POST /api/process devuelve el contrato canónico con texto simple', async 
     assert.equal(response.status, 200);
     assert.equal(body.status, 'success');
     assert.deepEqual(body.data, { ...SUCCESS, usedAutoTxt: false });
-    assert.deepEqual(body.meta, { urlExtractionStatus: 'none' });
+    assert.equal(body.meta.urlExtractionStatus, 'none');
+    assert.equal(body.meta.geminiTrace.model, fixture.configModule.getConfig().aiModel);
+    assert.equal(body.meta.geminiTrace.appianVersion, fixture.configModule.getConfig().appianVersion);
+    assert.equal(body.meta.geminiTrace.mode, 'generate');
+    assert.equal(body.meta.geminiTrace.fromCache, false);
+    assert.ok(Array.isArray(body.meta.geminiTrace.parts));
     assert.deepEqual(body.rateLimit, { remaining: limit - 1, limit, resetInSeconds: 60 });
   } finally {
     await server.close();
@@ -72,10 +77,10 @@ test('error persistente del proveedor devuelve HTTP 502 provider_error', async (
   try {
     const response = await postProcess(server.baseUrl, { prompt: 'Revisa' });
     assert.equal(response.status, 502);
-    assert.deepEqual(await response.json(), {
-      status: 'provider_error',
-      message: 'No se pudo obtener una respuesta válida del proveedor de IA.',
-    });
+    const body = await response.json();
+    assert.equal(body.status, 'provider_error');
+    assert.equal(body.message, 'No se pudo obtener una respuesta válida del proveedor de IA.');
+    assert.ok(body.meta && body.meta.geminiTrace);
   } finally {
     await server.close();
     fixture.cleanup();

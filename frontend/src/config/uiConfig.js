@@ -115,3 +115,20 @@ export const URL_STATUS_BADGES = Object.freeze({
     title: 'La URL fue bloqueada por política anti-SSRF o no pudo procesarse.',
   }),
 });
+
+export const HISTORY_UI = Object.freeze({
+  promptCollapseChars: 360,
+  promptCollapseLines: 6,
+  buttonLabel: 'Historial',
+  modalTitle: 'Historial de la historia activa',
+  clearLabel: 'Limpiar historia',
+  emptyTitle: 'Sin consultas en esta historia',
+  emptySubtitle: 'Envía una consulta o depuración para revisar el hilo cronológico y la traza técnica.',
+  traceAccordionLabel: 'Ver consulta total enviada a Gemini',
+  copyTraceLabel: 'Copiar consulta técnica',
+  copyCodeLabel: 'Copiar código',
+  copiedLabel: 'Copiado',
+  pendingLabel: 'Consultando a Gemini...',
+  modalMaxWidthClass: 'max-w-4xl',
+  modalMaxHeightClass: 'max-h-[90vh]',
+});
