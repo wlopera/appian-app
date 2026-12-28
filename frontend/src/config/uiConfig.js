@@ -47,3 +47,23 @@ export const STATUS = Object.freeze({
   rateLimited: 'RATE_LIMITED',
   idle: 'IDLE',
 });
+
+export const THEME = Object.freeze({
+  storageKey: 'appian-sail-theme',
+  dark: 'dark',
+  light: 'light',
+  defaultTheme: 'dark',
+});
+
+export const QUICK_PROMPTS = Object.freeze([
+  Object.freeze({
+    id: 'paginated-grid',
+    label: 'Crear grid paginado',
+    prompt: 'Crea un a!gridField paginado en Appian SAIL usando a!localVariables(), a!pagingInfo() y property() para acceso seguro.',
+  }),
+  Object.freeze({
+    id: 'diagnose-error',
+    label: 'Diagnosticar error',
+    prompt: 'Diagnostica el siguiente error de Appian SAIL, explica la causa raíz y entrega el código corregido:\n\n',
+  }),
+]);

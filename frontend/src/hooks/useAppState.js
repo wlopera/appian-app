@@ -8,6 +8,13 @@ import { STATUS } from '../config/uiConfig';
 const INITIAL_INPUT = { prompt: '', autoTxtManual: false, autoTxtFile: null, imageFile: null };
 const INITIAL_UI = { config: null, result: null, loading: false, message: '', modalOpen: false };
 
+function syncRateLimitFromResponse(response, applyRateLimit) {
+  if (!response.rateLimit) return;
+  const isBlocked = response.status === 'rate_limited' || response.rateLimit.remaining === 0;
+  const waitSeconds = isBlocked ? (response.retryAfterSeconds || response.rateLimit.resetInSeconds) : 0;
+  applyRateLimit({ ...response.rateLimit, resetInSeconds: waitSeconds }, waitSeconds);
+}
+
 export function useAppState() {
   const [input, setInput] = useState(INITIAL_INPUT);
   const [ui, setUi] = useState(INITIAL_UI);
@@ -37,11 +44,7 @@ export function useAppState() {
     addLocalLog('INFO', 'FRONTEND', 'Enviando consulta a /api/process...', input.imageFile ? `Con imagen: ${input.imageFile.name}` : null);
     try {
       const response = await processRequest({ ...input });
-      if (response.rateLimit) {
-        const isBlocked = response.status === 'rate_limited' || response.rateLimit.remaining === 0;
-        const waitSeconds = isBlocked ? (response.retryAfterSeconds || response.rateLimit.resetInSeconds) : 0;
-        applyRateLimit({ ...response.rateLimit, resetInSeconds: waitSeconds }, waitSeconds);
-      }
+      syncRateLimitFromResponse(response, applyRateLimit);
       if (response.status === 'rate_limited') {
         addLocalLog('WARN', 'FRONTEND', `Límite alcanzado (${response.retryAfterSeconds}s)`);
         setUi((prev) => ({ ...prev, message: `${response.message} (${response.retryAfterSeconds}s)` }));

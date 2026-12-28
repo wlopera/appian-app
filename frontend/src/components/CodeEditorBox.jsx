@@ -18,16 +18,27 @@ export default function CodeEditorBox({ code, label = 'Código SAIL' }) {
 
   return (
     <div className="mt-3">
-      <div className="mb-1 flex items-center justify-between">
-        <span className="text-xs font-semibold uppercase tracking-wide text-slate-400">{label}</span>
-        <button type="button" onClick={copy} disabled={!code} className="rounded border border-slate-600 px-2 py-1 text-xs text-slate-200 hover:bg-slate-800 disabled:opacity-40">
-          {copied ? 'Copiado' : 'Copiar'}
-        </button>
+      <div className="theme-transition overflow-hidden rounded-[var(--radius-input)] border border-[var(--border-input)] bg-[var(--bg-code)]">
+        <div className="flex items-center justify-between gap-2 border-b border-[var(--border-subtle)] px-3.5 py-2">
+          <span className="text-xs font-semibold uppercase tracking-wide text-[var(--text-secondary)]">
+            {label}
+          </span>
+          {Boolean(code) && (
+            <button
+              type="button"
+              onClick={copy}
+              className="theme-transition inline-flex cursor-pointer items-center gap-1 rounded-[var(--radius-btn-secondary)] border border-[var(--border-subtle)] bg-[var(--bg-btn-secondary)] px-2.5 py-1 text-xs font-medium text-[var(--text-primary)] hover:bg-[var(--bg-btn-secondary-hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]"
+            >
+              <span>{copied ? 'Copiado' : 'Copiar Respuesta'}</span>
+              {!copied && <span className="text-[var(--text-secondary)]">↵</span>}
+            </button>
+          )}
+        </div>
+        <pre className="max-h-96 overflow-auto p-4 font-mono text-xs leading-relaxed text-[var(--text-primary)]">
+          <code>{code}</code>
+        </pre>
       </div>
-      <pre className="max-h-96 overflow-auto rounded-lg border border-slate-700 bg-slate-950 p-4 font-mono text-xs leading-relaxed text-emerald-200">
-        <code>{code}</code>
-      </pre>
-      {error && <p className="mt-1 text-xs text-rose-400">{error}</p>}
+      {error && <p className="mt-1.5 text-xs text-[var(--status-error)]">{error}</p>}
     </div>
   );
 }

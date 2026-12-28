@@ -14,7 +14,7 @@ Abre una sesión nueva y pega el siguiente prompt reemplazando `plan/PROJECT_SPE
 
 ```text
 Sigue AGENTS.md. Modo SOLO ANÁLISIS (no escribas código ni explores carpetas).
-Lee únicamente `plan/PROJECT_SPEC_aprobado.md` y, si necesitas validar encaje o contratos, consulta solo `archivos.md` (no abras archivos .js/.jsx todavía).
+Lee únicamente `plan/UI_THEME_SPEC.md.md` y, si necesitas validar encaje o contratos, consulta solo `archivos.md` (no abras archivos .js/.jsx todavía). Te anexo plan/*.png con los modelos oscuro y claro esperados. Agregar icono o boton para cambiar estilos
 
 Entrégame en formato conciso:
 1. Resumen del alcance que entendiste.

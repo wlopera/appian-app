@@ -1,5 +1,16 @@
 import { useCallback, useEffect, useState } from 'react';
 
+async function fetchBackendLogs() {
+    try {
+        const res = await fetch('/api/logs');
+        if (!res.ok) return null;
+        const data = await res.json();
+        return Array.isArray(data.logs) ? data.logs : null;
+    } catch {
+        return null;
+    }
+}
+
 export function useSystemLogs() {
     const [backendLogs, setBackendLogs] = useState([]);
     const [localLogs, setLocalLogs] = useState([]);
@@ -17,14 +28,8 @@ export function useSystemLogs() {
     }, []);
 
     const syncLogs = useCallback(async () => {
-        try {
-            const res = await fetch('/api/logs');
-            if (!res.ok) return;
-            const data = await res.json();
-            if (Array.isArray(data.logs)) setBackendLogs(data.logs);
-        } catch {
-            // Silencioso si el servidor aún está iniciando
-        }
+        const nextLogs = await fetchBackendLogs();
+        if (nextLogs) setBackendLogs(nextLogs);
     }, []);
 
     const clearAllLogs = useCallback(async () => {
@@ -38,8 +43,12 @@ export function useSystemLogs() {
     }, []);
 
     useEffect(() => {
-        syncLogs();
-    }, [syncLogs]);
+        let active = true;
+        fetchBackendLogs().then((nextLogs) => {
+            if (active && nextLogs) setBackendLogs(nextLogs);
+        });
+        return () => { active = false; };
+    }, []);
 
     const logs = [...localLogs, ...backendLogs];
     return { logs, addLocalLog, syncLogs, clearAllLogs };

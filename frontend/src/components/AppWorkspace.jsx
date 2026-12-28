@@ -8,10 +8,15 @@ export default function AppWorkspace({
   loading, countdown, onSubmit, onClear, media, result, rateLimit,
   modalOpen, onCloseModal, onSavedConfig,
 }) {
+  const isQuotaNotice = countdown > 0;
+  const noticeClass = isQuotaNotice
+    ? 'border-[var(--status-warning-border)] bg-[var(--status-warning-bg)] text-[var(--status-warning)]'
+    : 'border-[var(--status-error-border)] bg-[var(--status-error-bg)] text-[var(--status-error)]';
+
   return (
     <>
       {notice && (
-        <div className="rounded-lg border border-amber-600/50 bg-amber-950/40 px-4 py-2 text-sm text-amber-200">
+        <div role={isQuotaNotice ? 'status' : 'alert'} className={`theme-transition rounded-[var(--radius-input)] border px-4 py-2.5 text-sm ${noticeClass}`}>
           {notice}
         </div>
       )}
@@ -32,7 +37,12 @@ export default function AppWorkspace({
           onClear={onClear}
           media={media}
         />
-        <OutputPanel result={result} media={media} rateLimit={rateLimit} />
+        <OutputPanel
+          result={result}
+          media={media}
+          rateLimit={rateLimit}
+          onSelectPrompt={onPromptChange}
+        />
       </div>
       {modalOpen && <ConfigModal config={config} onClose={onCloseModal} onSaved={onSavedConfig} />}
     </>

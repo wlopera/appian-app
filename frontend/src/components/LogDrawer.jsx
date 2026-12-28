@@ -1,55 +1,118 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { ChevronIcon, CloseIcon, TerminalIcon } from './UiIcons';
 
 const LEVEL_STYLES = {
-    ERROR: 'text-rose-400',
-    WARN: 'text-amber-300',
-    INFO: 'text-emerald-400',
+  ERROR: 'text-[var(--status-error)]',
+  WARN: 'text-[var(--status-warning)]',
+  INFO: 'text-[var(--status-idle)]',
 };
 
-export default function LogDrawer({ logs, onClear, onRefresh }) {
-    const [isMaximized, setIsMaximized] = useState(false);
+const ACTION_BTN =
+  'theme-transition cursor-pointer rounded-[var(--radius-btn-secondary)] px-2 py-1 text-xs font-medium text-[var(--text-secondary)] hover:bg-[var(--bg-btn-secondary)] hover:text-[var(--text-primary)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]';
 
-    return (
-        <div className={`fixed inset-x-0 bottom-0 z-40 border-t border-slate-700 bg-slate-950/95 shadow-2xl backdrop-blur transition-all ${isMaximized ? 'h-80' : 'h-9'}`}>
-            <div className="flex h-9 items-center justify-between border-b border-slate-800 px-4 text-xs">
-                <div className="flex items-center gap-3 overflow-hidden">
-                    <span className="shrink-0 font-semibold tracking-wide text-slate-300">CONSOLA DE TRAZAS</span>
-                    <span className="shrink-0 rounded bg-slate-800 px-2 py-0.5 text-slate-400">{logs.length} eventos</span>
-                    {logs[0] && !isMaximized && (
-                        <span className={`truncate font-mono ${LEVEL_STYLES[logs[0].level] || 'text-slate-300'}`}>
-                            [{logs[0].source}] {logs[0].message}
-                        </span>
-                    )}
-                </div>
-                <div className="flex shrink-0 items-center gap-2">
-                    <button type="button" onClick={onRefresh} className="rounded px-2 py-0.5 text-slate-400 hover:bg-slate-800 hover:text-slate-200">
-                        Actualizar
-                    </button>
-                    <button type="button" onClick={onClear} className="rounded px-2 py-0.5 text-rose-400 hover:bg-slate-800">
-                        Clear
-                    </button>
-                    <button type="button" onClick={() => setIsMaximized((prev) => !prev)} className="rounded px-2 py-0.5 text-slate-300 hover:bg-slate-800">
-                        {isMaximized ? 'Minimizar' : 'Maximizar'}
-                    </button>
-                </div>
-            </div>
+function useDismissable(isOpen, containerRef, onClose) {
+  useEffect(() => {
+    if (!isOpen) return undefined;
+    const handlePointerDown = (event) => {
+      if (containerRef.current && !containerRef.current.contains(event.target)) onClose();
+    };
+    const handleKeyDown = (event) => {
+      if (event.key === 'Escape') onClose();
+    };
+    document.addEventListener('mousedown', handlePointerDown);
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', handlePointerDown);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [isOpen, containerRef, onClose]);
+}
 
-            {isMaximized && (
-                <div className="h-[calc(100%-2.25rem)] overflow-y-auto px-4 py-2 font-mono text-xs space-y-1">
-                    {logs.length === 0 ? (
-                        <p className="text-slate-500">Sin trazas registradas.</p>
-                    ) : (
-                        logs.map((log) => (
-                            <div key={log.id} className="flex items-start gap-2 border-b border-slate-900 pb-1">
-                                <span className="shrink-0 text-slate-500">{log.timestamp}</span>
-                                <span className={`shrink-0 font-semibold ${LEVEL_STYLES[log.level] || 'text-sky-400'}`}>[{log.source}]</span>
-                                <span className="shrink-0 text-slate-200">{log.message}</span>
-                                {log.detail && <span className="break-words text-slate-400">— {log.detail}</span>}
-                            </div>
-                        ))
-                    )}
-                </div>
-            )}
+function LogRow({ log }) {
+  const levelClass = LEVEL_STYLES[log.level] || 'text-[var(--status-info)]';
+  return (
+    <div className="flex items-start gap-2 border-b border-[var(--border-subtle)] pb-1.5 last:border-b-0">
+      <span className="shrink-0 text-[var(--text-secondary)]">{log.timestamp}</span>
+      <span className={`shrink-0 font-semibold ${levelClass}`}>[{log.source}]</span>
+      <div className="min-w-0 flex-1 break-words">
+        <span className="text-[var(--text-primary)]">{log.message}</span>
+        {log.detail && <span className="text-[var(--text-secondary)]"> — {log.detail}</span>}
+      </div>
+    </div>
+  );
+}
+
+function LogPanel({ logs, panelRef, onRefresh, onClear, onClose }) {
+  return (
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-label="Consola de trazas"
+      className="theme-transition fixed inset-0 z-40 flex items-end justify-center bg-[var(--bg-drawer-backdrop)] p-4"
+    >
+      <div
+        ref={panelRef}
+        className="theme-transition flex max-h-80 w-[min(80rem,calc(100vw-2rem))] flex-col overflow-hidden rounded-[var(--radius-card)] border border-[var(--border-drawer)] bg-[var(--bg-card)] shadow-[var(--shadow-popover)]"
+      >
+        <div className="flex items-center justify-between gap-2 border-b border-[var(--border-subtle)] px-3.5 py-2.5 text-xs">
+          <div className="flex items-center gap-2">
+            <TerminalIcon className="h-3.5 w-3.5 text-[var(--text-secondary)]" />
+            <span className="font-semibold text-[var(--text-primary)]">Trazas</span>
+            <span className="rounded-[var(--radius-chip)] bg-[var(--bg-btn-secondary)] px-2 py-0.5 text-[11px] text-[var(--text-secondary)]">
+              {logs.length}
+            </span>
+          </div>
+          <div className="flex items-center gap-1">
+            <button type="button" onClick={onRefresh} className={ACTION_BTN}>Actualizar</button>
+            <button type="button" onClick={onClear} className={`${ACTION_BTN} text-[var(--status-error)] hover:text-[var(--status-error)]`}>Limpiar</button>
+            <button type="button" onClick={onClose} aria-label="Cerrar trazas" className={ACTION_BTN}>
+              <CloseIcon className="h-3.5 w-3.5" />
+            </button>
+          </div>
         </div>
+        <div className="space-y-1.5 overflow-y-auto px-3.5 py-2.5 font-mono text-xs">
+          {logs.length === 0 ? (
+            <p className="py-2 text-[var(--text-secondary)]">Sin trazas registradas.</p>
+          ) : (
+            logs.map((log) => <LogRow key={log.id} log={log} />)
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+export default function LogDrawer({ logs, onClear, onRefresh }) {
+  const [isOpen, setIsOpen] = useState(false);
+  const panelRef = useRef(null);
+  const eventLabel = logs.length === 1 ? 'evento' : 'eventos';
+
+  useDismissable(isOpen, panelRef, () => setIsOpen(false));
+
+  if (isOpen) {
+    return (
+      <LogPanel
+        logs={logs}
+        panelRef={panelRef}
+        onRefresh={onRefresh}
+        onClear={onClear}
+        onClose={() => setIsOpen(false)}
+      />
     );
+  }
+
+  return (
+    <div className="fixed bottom-4 left-4 z-40">
+      <button
+        type="button"
+        onClick={() => setIsOpen(true)}
+        aria-expanded={false}
+        className="theme-transition inline-flex cursor-pointer items-center gap-2 rounded-[var(--radius-btn-secondary)] border border-[var(--border-subtle)] bg-[var(--bg-card)] px-3.5 py-2 text-xs font-medium text-[var(--text-primary)] shadow-[var(--shadow-card)] hover:bg-[var(--bg-btn-secondary)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]"
+      >
+        <TerminalIcon className="h-3.5 w-3.5 text-[var(--text-secondary)]" />
+        <span>Trazas ({logs.length} {eventLabel})</span>
+        <ChevronIcon className="h-3.5 w-3.5 rotate-180 text-[var(--text-secondary)] transition-transform" />
+      </button>
+    </div>
+  );
 }

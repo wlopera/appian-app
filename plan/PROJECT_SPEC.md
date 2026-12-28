@@ -1,3 +1,5 @@
+> **Nota histórica:** Borrador inicial conservado solo como referencia. La documentación vigente está en `resumen.md`, `archivos.md` y `plan/PROJECT_SPEC_aprobado.md`.
+
 # PROJECT_SPEC.md - Especificación del Proyecto Actual
 
 ## 1. Objetivo

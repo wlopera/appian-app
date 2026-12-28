@@ -1,15 +1,16 @@
 ---
 name: ai-contract-guard
-description: Invariantes repetibles del contrato canónico de IA (salida estructurada, cuota, auto-TXT y secreto de API key) para cualquier fase de implementación.
+description: Invariantes del contrato canónico de IA, config, cuota, Auto-TXT, caché, validación SAIL y secretos.
 ---
 
 # Skill: Guardián del Contrato de IA
 
-Aplica estos invariantes en cada módulo que toque `archivos.md` o `plan/PROJECT_SPEC_aprobado.md`.
+Aplica estos invariantes al tocar backend, contratos de `archivos.md`, `apiService.js` o `useMediaIO.js`:
 
-1. **Nombres canónicos:** la API y los prompts usan `spokenSummary` y `codeOutput`. Los nombres antiguos `explicacion_hablada` y `codigo_appian` solo se mencionan como alias documentales; nunca se emiten en respuestas HTTP.
-2. **Salida estructurada:** en `services/aiService.js` configurar `responseMimeType: 'application/json'` y `responseJsonSchema` con `type: 'object'`, `properties.spokenSummary` y `properties.codeOutput` (`type: 'string'`, `nullable: false`) y `required: ['spokenSummary', 'codeOutput']`. Limpiar fences de markdown, validar `JSON.parse` y comprobar ambos campos antes de responder.
-3. **Reintento y error:** ante JSON inválido o error transitorio del proveedor, reintentar una sola vez con backoff; el reintento no consume cupo del limitador local. Si persiste, responder HTTP `502`/`503` con `status: 'provider_error'`.
-4. **Cuota:** `middlewares/rateLimiter.js` se ejecuta antes de invocar Gemini; ventana deslizante de 60s con `maxRequestsPerMinute` leído de `ConfigModule`. El exceso devuelve HTTP `429` con `rateLimit.resetInSeconds` exacto.
-5. **Auto-TXT:** `utils/payloadNormalizer.js` es la única fuente de `usedAutoTxt`; empaqueta en `.txt` en memoria si las líneas superan `autoTxtLineThreshold` o si `autoTxtManual` es `true`. Ningún umbral se escribe literal en la lógica.
-6. **Voz y secretos:** `IOMediaModule` lee en TTS solo `spokenSummary` sanitizado (sin `a!`, `local!`, `ri!` ni símbolos de código). `GEMINI_API_KEY` permanece en variables de entorno; `apiKeyOverride` es de solo escritura, nunca se devuelve en `GET /api/config` ni se registra en logs.
+1. **Configuración canónica:** `ConfigModule` (`backend/config/configModule.js`, `configValidator.js`, `appConfig.json`) es fuente única de `appianVersion`, `maxRequestsPerMinute`, `autoTxtLineThreshold`, `aiModel` y `ttsRate`. `apiKeyOverride` es solo escritura en `backend/config/.secrets.json` (`0600`); `GET /api/config` devuelve `null`.
+2. **Salida estructurada:** `backend/services/aiService.js` exige `responseMimeType: 'application/json'`, `responseJsonSchema` con `spokenSummary` y `codeOutput` requeridos (`nullable: false`), `temperature: 0.1` y limpieza de fences. Prohibido emitir `explicacion_hablada` o `codigo_appian`.
+3. **Validación y caché:** `backend/utils/sailValidator.js` rechaza claves legacy, `load(`/`with(`, paréntesis desbalanceados y tokens de código en `spokenSummary`. `backend/utils/payloadCache.js` usa huella SHA-256 con TTL configurable.
+4. **Reintentos y errores:** un único reintento con backoff ante JSON/SAIL inválido o error transitorio sin descontar cuota local; persistencia devuelve HTTP `502`/`503` (`status: 'provider_error'`). Validación de payload/config devuelve HTTP `400`.
+5. **Cuota y adjuntos:** `backend/middlewares/rateLimiter.js` corre antes de la IA (ventana 60s, exceso HTTP `429` + `Retry-After`). `upload.js`, `attachmentValidator.js` y `payloadNormalizer.js` aplican límites de `appConfig.json` y fijan `usedAutoTxt`.
+6. **Trazas, voz y secretos:** `GET|DELETE /api/logs` no debe registrar claves ni `GEMINI_API_KEY`. TTS lee solo `spokenSummary` sanitizado (`ttsSanitizer.js`).
+7. **Verificación:** `npm --prefix backend run lint && npm --prefix backend test`.
