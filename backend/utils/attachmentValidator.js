@@ -1,3 +1,8 @@
+const PAYLOAD_MODES = {
+  GENERATE: 'generate',
+  DEBUG: 'debug',
+};
+
 class PayloadError extends Error {
   constructor(message) {
     super(message);
@@ -15,6 +20,31 @@ function validatePrompt(prompt, uploadsConfig) {
     throw new PayloadError('El prompt supera el tamaño máximo permitido.');
   }
   return prompt;
+}
+
+function validateMode(mode) {
+  if (mode === undefined || mode === null || mode === '') {
+    return PAYLOAD_MODES.GENERATE;
+  }
+  if (typeof mode !== 'string') {
+    throw new PayloadError('El campo mode debe ser "generate" o "debug".');
+  }
+  const normalized = mode.trim().toLowerCase();
+  if (normalized !== PAYLOAD_MODES.GENERATE && normalized !== PAYLOAD_MODES.DEBUG) {
+    throw new PayloadError('El campo mode debe ser "generate" o "debug".');
+  }
+  return normalized;
+}
+
+function validatePreviousCode(previousCode, mode, uploadsConfig) {
+  if (mode !== PAYLOAD_MODES.DEBUG) return null;
+  if (typeof previousCode !== 'string' || previousCode.trim().length === 0) {
+    throw new PayloadError('El campo previousCode es requerido en modo debug.');
+  }
+  if (Buffer.byteLength(previousCode, 'utf8') > uploadsConfig.maxTextBytes) {
+    throw new PayloadError('El campo previousCode supera el tamaño máximo permitido.');
+  }
+  return previousCode;
 }
 
 function validateAttachment(file, uploadsConfig, kind) {
@@ -36,4 +66,11 @@ function validateAttachment(file, uploadsConfig, kind) {
   return file;
 }
 
-module.exports = { PayloadError, validatePrompt, validateAttachment };
+module.exports = {
+  PAYLOAD_MODES,
+  PayloadError,
+  validatePrompt,
+  validateMode,
+  validatePreviousCode,
+  validateAttachment,
+};

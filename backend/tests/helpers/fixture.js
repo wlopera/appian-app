@@ -25,6 +25,7 @@ function createFixture(options = {}) {
     clock: options.clock,
     aiService: options.aiService,
     aiServiceOptions: options.aiServiceOptions,
+    urlExtractor: options.urlExtractor,
   });
   return {
     configPath,

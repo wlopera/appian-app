@@ -1,6 +1,11 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const { normalizePayload, PayloadError } = require('../utils/payloadNormalizer');
+const {
+  normalizePayload,
+  attachUrlExtraction,
+  URL_EXTRACTION_STATUS,
+  PayloadError,
+} = require('../utils/payloadNormalizer');
 const { createFixture } = require('./helpers/fixture');
 
 function makeRequest(body = {}, files = {}) {
@@ -84,6 +89,51 @@ test('rechaza prompt vacío y MIME de imagen no permitido', () => {
       makeRequest({ prompt: 'Revisa' }, { imageFile: [makeFile('application/pdf', 'x')] }),
       fixture.configModule,
     ), PayloadError);
+  } finally {
+    fixture.cleanup();
+  }
+});
+
+test('detecta primera URL y attachUrlExtraction no afecta usedAutoTxt', () => {
+  const fixture = createFixture();
+  const longContent = Array.from({ length: 160 }, (_, i) => `doc line ${i}`).join('\n');
+  try {
+    const base = normalizePayload(
+      makeRequest({ prompt: 'Revisa https://docs.appian.com/suite/help/26.9/sail.html y https://otro.com' }),
+      fixture.configModule,
+    );
+    assert.equal(base.detectedUrl, 'https://docs.appian.com/suite/help/26.9/sail.html');
+    assert.equal(base.urlExtractionStatus, URL_EXTRACTION_STATUS.NONE);
+    assert.equal(base.usedAutoTxt, false);
+    const enriched = attachUrlExtraction(base, {
+      ok: true,
+      url: base.detectedUrl,
+      content: longContent,
+    });
+    assert.equal(enriched.urlExtractionStatus, URL_EXTRACTION_STATUS.EXTRACTED);
+    assert.equal(enriched.urlFallbackRequired, false);
+    assert.equal(enriched.usedAutoTxt, false);
+    assert.equal(base.parts.length, 1);
+    assert.ok(enriched.parts[1].text.includes(`[CONTENIDO_URL_EXTRAIDO: ${base.detectedUrl}]`));
+    assert.ok(enriched.parts[1].text.includes('[/CONTENIDO_URL_EXTRAIDO]'));
+  } finally {
+    fixture.cleanup();
+  }
+});
+
+test('attachUrlExtraction distingue fallback recuperable y bloqueo anti-SSRF', () => {
+  const fixture = createFixture();
+  try {
+    const base = normalizePayload(
+      makeRequest({ prompt: 'Consulta https://docs.appian.com/api' }),
+      fixture.configModule,
+    );
+    const fallback = attachUrlExtraction(base, { ok: false, blocked: false, reason: 'http_403' });
+    assert.equal(fallback.urlExtractionStatus, URL_EXTRACTION_STATUS.FALLBACK_SEARCH);
+    assert.equal(fallback.urlFallbackRequired, true);
+    const blocked = attachUrlExtraction(base, { ok: false, blocked: true, reason: 'blocked_host' });
+    assert.equal(blocked.urlExtractionStatus, URL_EXTRACTION_STATUS.FAILED);
+    assert.equal(blocked.urlFallbackRequired, false);
   } finally {
     fixture.cleanup();
   }

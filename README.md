@@ -11,13 +11,15 @@ Aplicación web local (**React + Node.js**) impulsada por **Google Gemini Flash*
 ## Características Principales
 
 - **Entrada Multimodal:** Permite escribir requerimientos, dictar por voz (Web Speech API), adjuntar archivos `.txt` o pegar capturas de pantalla directamente con `Ctrl+V` (con vista previa).
-- **Auto-TXT Inteligente:** Si el código o requerimiento supera el umbral configurado (por defecto **150 líneas**) o se activa el modo manual, el backend empaqueta el contenido en un archivo `.txt` en memoria antes de enviarlo al modelo.
+- **Auto-TXT Inteligente:** Si el código o requerimiento supera el umbral configurado (por defecto **150 líneas**), el backend empaqueta el contenido en un archivo `.txt` en memoria antes de enviarlo al modelo.
 - **Salida Estructurada (Voz vs. Código):** Separa la explicación en lenguaje natural (`spokenSummary`, apta para lectura en voz alta sin símbolos técnicos) del código SAIL indentado listo para copiar (`codeOutput`).
 - **Control de Tráfico y Cuota (Rate Limiter):** Ventana deslizante configurable (por defecto **8 peticiones/minuto**) con indicador en tiempo real y cuenta regresiva ante respuestas HTTP `429`.
 - **Configuración en Caliente:** Panel de **Ajustes** para modificar el modelo de Gemini, la API Key, la versión objetivo de Appian, el umbral de líneas y la velocidad de voz sin reiniciar el servidor.
 - **Dual Theme (Claro / Oscuro):** Interfaz minimalista con modo oscuro (*Raycast*, por defecto) y modo claro (*Estudio Flotante*), alternable en cabecera y persistida sin FOUC.
 - **Trazas en Tiempo Real:** Consola colapsable (`LogDrawer`) con eventos de frontend y backend (`GET|DELETE /api/logs`).
 - **Caché y Resiliencia:** Caché en memoria por huella SHA-256 para evitar envíos duplicados, reintentos automáticos con *backoff* y validación de salida SAIL.
+- **Ingesta Híbrida de URLs:** Detecta URLs públicas `http://`/`https://` en el prompt, extrae HTML limpio en servidor con protección anti-SSRF (preservando `<pre>`/`<code>`) y usa respaldo automático `googleSearch` en Gemini si el sitio bloquea el acceso, mostrando un indicador discreto del estado en la salida.
+- **Depuración Iterativa Volátil (RAM):** Permite corregir código SAIL generado mediante el botón *Depurar / Corregir* enviando `mode: "debug"` y `previousCode`; el contexto vive solo en memoria de React (se limpia con `×`, *Limpiar*, `F5` o tras completar la corrección).
 
 ---
 
@@ -29,8 +31,8 @@ El proyecto sigue un diseño desacoplado bajo estándares estrictos de modularid
 | :--- | :--- |
 | **`ConfigModule`** | Fuente única de configuración (`backend/config/appConfig.json`) con recarga en caliente vía `GET / PUT /api/config`. |
 | **`TrafficControlModule`** | Control de peticiones por minuto en memoria antes de invocar al proveedor de IA (`GET /api/rate-status`). |
-| **`PayloadNormalizerModule`** | Normaliza texto, archivos `.txt` e imágenes (con validación de tamaño y MIME) marcando `usedAutoTxt`. |
-| **`AIOrchestratorModule`** | Orquesta `@google/genai` con `responseJsonSchema`, caché por huella y reintento interno. |
+| **`PayloadNormalizerModule`** | Normaliza texto, archivos `.txt`, imágenes (validación de tamaño y MIME), extracción híbrida de URLs anti-SSRF y modo `debug`/`previousCode`, marcando `usedAutoTxt`. |
+| **`AIOrchestratorModule`** | Orquesta `@google/genai` con `responseJsonSchema`, caché por huella previa a red/cuota, fallback condicional `googleSearch` y reintento interno. |
 | **`ObservabilityModule`** | Registra y sincroniza trazas en memoria vía `GET|DELETE /api/logs` y `LogDrawer.jsx`. |
 | **`IOMediaModule`** | Gestiona dictado por voz (STT), síntesis de voz sanitizada (TTS) y lectura de portapapeles en React. |
 | **`UIThemeModule`** | Gestiona el sistema Dual Theme (`dark`/`light`), tokens CSS y persistencia sin FOUC. |
@@ -47,7 +49,7 @@ El proyecto sigue un diseño desacoplado bajo estándares estrictos de modularid
 
 ## Endpoints de la API
 
-- `POST /api/process` — Procesa prompts, archivos `.txt` e imágenes (`multipart/form-data`) y devuelve `{ spokenSummary, codeOutput, usedAutoTxt }`.
+- `POST /api/process` — Procesa prompts, archivos `.txt`, imágenes y campos opcionales `mode` (`generate`/`debug`) y `previousCode` (`multipart/form-data`), devolviendo `{ spokenSummary, codeOutput, usedAutoTxt }` junto con `meta.urlExtractionStatus`.
 - `GET / PUT /api/config` — Consulta o actualiza en caliente los parámetros operativos (`appianVersion`, `maxRequestsPerMinute`, `autoTxtLineThreshold`, `aiModel`, `ttsRate`, `apiKeyOverride`).
 - `GET /api/rate-status` — Devuelve el estado actual de la cuota (`remaining`, `limit`, `resetInSeconds`).
 - `GET / DELETE /api/logs` — Consulta o limpia las trazas operativas en memoria del backend.

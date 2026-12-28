@@ -1,8 +1,14 @@
 const express = require('express');
 const { createUpload } = require('./middlewares/upload');
-const { normalizePayload, PayloadError } = require('./utils/payloadNormalizer');
+const { extractUrlContent } = require('./services/urlExtractor');
+const {
+  normalizePayload,
+  attachUrlExtraction,
+  URL_EXTRACTION_STATUS,
+  PayloadError,
+} = require('./utils/payloadNormalizer');
 const { PROVIDER_ERROR_MESSAGE } = require('./services/aiService');
-const { addLog, getLogs, clearLogs } = require('./utils/logger');
+const { addLog, getLogs, clearLogs, formatUrlForLog } = require('./utils/logger');
 
 function handleProcessError(res, error) {
   if (error instanceof PayloadError || (error && error.name === 'MulterError')) {
@@ -17,16 +23,92 @@ function handleProcessError(res, error) {
   return res.status(500).json({ status: 'internal_error', message: 'Error interno del servidor.' });
 }
 
-function createAiRoutes({ configModule, rateLimiter, aiService }) {
+function normalizeCachedResult(cached) {
+  if (cached && cached.data && cached.meta) return cached;
+  return { data: cached, meta: { urlExtractionStatus: URL_EXTRACTION_STATUS.NONE } };
+}
+
+function buildSuccessDetail(payload, enriched) {
+  const parts = [];
+  if (payload.mode === 'debug') parts.push('Debug');
+  if (payload.usedAutoTxt) parts.push('Auto-TXT');
+  if (enriched.urlExtractionStatus && enriched.urlExtractionStatus !== URL_EXTRACTION_STATUS.NONE) {
+    parts.push(`URL:${enriched.urlExtractionStatus}`);
+  }
+  return parts.length ? parts.join(' | ') : null;
+}
+
+function logUrlExtraction(safeUrl, enriched, extraction) {
+  const status = enriched.urlExtractionStatus;
+  if (status === URL_EXTRACTION_STATUS.EXTRACTED) {
+    const length = extraction && extraction.content ? extraction.content.length : 0;
+    addLog('INFO', 'URL_EXTRACT', `Contenido URL extraído (${length} chars)`, safeUrl);
+    return;
+  }
+  const reason = (extraction && extraction.reason) || 'unknown';
+  if (status === URL_EXTRACTION_STATUS.FAILED) {
+    addLog('WARN', 'URL_EXTRACT', `URL bloqueada por política anti-SSRF (${reason})`, safeUrl);
+    return;
+  }
+  addLog('WARN', 'URL_EXTRACT', `Extracción URL falló (${reason}); se activará fallback googleSearch`, safeUrl);
+}
+
+async function resolveUrlContext(payload, configModule, urlExtractor) {
+  if (!payload.detectedUrl) return payload;
+  const safeUrl = formatUrlForLog(payload.detectedUrl);
+  let extraction;
+  try {
+    extraction = await urlExtractor(payload.detectedUrl, {
+      config: configModule.getUrlExtractionConfig(),
+    });
+  } catch (error) {
+    extraction = { ok: false, blocked: false, reason: error.message || 'extractor_error' };
+  }
+  const enriched = attachUrlExtraction(payload, extraction);
+  logUrlExtraction(safeUrl, enriched, extraction);
+  return enriched;
+}
+
+function sendCachedResponse(res, payload, rawCached, rateLimiter) {
+  const cached = normalizeCachedResult(rawCached);
+  return res.json({
+    status: 'success',
+    data: { ...cached.data, usedAutoTxt: payload.usedAutoTxt },
+    meta: cached.meta,
+    rateLimit: rateLimiter.getStatus(),
+  });
+}
+
+function createProcessHandler({ configModule, rateLimiter, aiService, urlExtractor }) {
+  return async (req, res) => {
+    try {
+      const payload = normalizePayload(req, configModule);
+      const rawCached = aiService.getCached ? aiService.getCached(payload) : null;
+      if (rawCached) return sendCachedResponse(res, payload, rawCached, rateLimiter);
+      const quota = rateLimiter.consume();
+      if (!quota.allowed) return rateLimiter.sendRateLimited(res, quota.rateLimit);
+      const enriched = await resolveUrlContext(payload, configModule, urlExtractor);
+      const data = await aiService.generate(enriched, { skipCacheLookup: true, cachePayload: payload });
+      addLog('INFO', 'API', 'Consulta procesada exitosamente', buildSuccessDetail(payload, enriched));
+      return res.json({
+        status: 'success',
+        data: { ...data, usedAutoTxt: payload.usedAutoTxt },
+        meta: { urlExtractionStatus: enriched.urlExtractionStatus },
+        rateLimit: quota.rateLimit,
+      });
+    } catch (error) {
+      return handleProcessError(res, error);
+    }
+  };
+}
+
+function createAiRoutes({ configModule, rateLimiter, aiService, urlExtractor = extractUrlContent }) {
   const router = express.Router();
   const upload = createUpload(configModule);
 
   router.get('/api/logs', (_req, res) => res.json({ logs: getLogs() }));
   router.delete('/api/logs', (_req, res) => { clearLogs(); res.json({ ok: true }); });
-
-  router.get('/api/config', (req, res) => {
-    res.json(configModule.getConfig());
-  });
+  router.get('/api/config', (_req, res) => res.json(configModule.getConfig()));
 
   router.put('/api/config', (req, res) => {
     try {
@@ -39,26 +121,8 @@ function createAiRoutes({ configModule, rateLimiter, aiService }) {
     }
   });
 
-  router.get('/api/rate-status', (req, res) => {
-    res.json(rateLimiter.getStatus());
-  });
-
-  router.post('/api/process', upload, async (req, res) => {
-    try {
-      const payload = normalizePayload(req, configModule);
-      const cached = aiService.getCached ? aiService.getCached(payload) : null;
-      if (cached) {
-        return res.json({ status: 'success', data: { ...cached, usedAutoTxt: payload.usedAutoTxt }, rateLimit: rateLimiter.getStatus() });
-      }
-      const quota = rateLimiter.consume();
-      if (!quota.allowed) return rateLimiter.sendRateLimited(res, quota.rateLimit);
-      const data = await aiService.generate(payload, { skipCacheLookup: true });
-      addLog('INFO', 'API', 'Consulta procesada exitosamente', payload.usedAutoTxt ? 'Auto-TXT' : null);
-      return res.json({ status: 'success', data: { ...data, usedAutoTxt: payload.usedAutoTxt }, rateLimit: quota.rateLimit });
-    } catch (error) {
-      return handleProcessError(res, error);
-    }
-  });
+  router.get('/api/rate-status', (_req, res) => res.json(rateLimiter.getStatus()));
+  router.post('/api/process', upload, createProcessHandler({ configModule, rateLimiter, aiService, urlExtractor }));
 
   return router;
 }

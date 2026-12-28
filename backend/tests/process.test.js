@@ -14,6 +14,7 @@ test('POST /api/process devuelve el contrato canónico con texto simple', async 
     assert.equal(response.status, 200);
     assert.equal(body.status, 'success');
     assert.deepEqual(body.data, { ...SUCCESS, usedAutoTxt: false });
+    assert.deepEqual(body.meta, { urlExtractionStatus: 'none' });
     assert.deepEqual(body.rateLimit, { remaining: limit - 1, limit, resetInSeconds: 60 });
   } finally {
     await server.close();

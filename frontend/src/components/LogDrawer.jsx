@@ -70,7 +70,7 @@ function LogPanel({ logs, panelRef, onRefresh, onClear, onClose }) {
             </button>
           </div>
         </div>
-        <div className="space-y-1.5 overflow-y-auto px-3.5 py-2.5 font-mono text-xs">
+        <div className="theme-transition log-drawer-body space-y-1.5 overflow-y-auto px-3.5 py-2.5 font-mono text-xs">
           {logs.length === 0 ? (
             <p className="py-2 text-[var(--text-secondary)]">Sin trazas registradas.</p>
           ) : (

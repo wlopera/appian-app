@@ -4,10 +4,15 @@ import { useRateCountdown } from './useRateCountdown';
 import { useSystemLogs } from './useSystemLogs';
 import { getConfig, processRequest } from '../services/apiService';
 import { compressImageFile } from '../utils/imageCompressor';
-import { STATUS } from '../config/uiConfig';
+import {
+  buildSubmissionPayload,
+  createDebugContext,
+  formatSuccessLogDetail,
+} from '../utils/debugSession';
+import { PROCESS_MODES, STATUS } from '../config/uiConfig';
 
-const INITIAL_INPUT = { prompt: '', autoTxtManual: false, autoTxtFile: null, imageFile: null };
-const INITIAL_UI = { config: null, result: null, loading: false, message: '', modalOpen: false };
+const INITIAL_INPUT = { prompt: '', autoTxtFile: null, imageFile: null };
+const INITIAL_UI = { config: null, result: null, meta: null, loading: false, message: '', modalOpen: false };
 
 function syncRateLimitFromResponse(response, applyRateLimit) {
   if (!response.rateLimit) return;
@@ -30,9 +35,37 @@ async function prepareSubmissionInput(input, addLocalLog, setInput) {
   return { ...input, imageFile: outcome.file };
 }
 
+function buildSubmitLogDetail(input, activeDebug) {
+  const parts = [];
+  if (activeDebug) parts.push(`Modo depuración #${activeDebug.iteration}`);
+  if (input.imageFile) parts.push(`Con imagen: ${input.imageFile.name}`);
+  return parts.length ? parts.join(' · ') : null;
+}
+
+function applyProcessOutcome({ response, activeDebug, applyRateLimit, addLocalLog, setUi, setDebugContext }) {
+  syncRateLimitFromResponse(response, applyRateLimit);
+  if (response.status === 'rate_limited') {
+    addLocalLog('WARN', 'FRONTEND', `Límite alcanzado (${response.retryAfterSeconds}s)`);
+    setUi((prev) => ({ ...prev, message: `${response.message} (${response.retryAfterSeconds}s)` }));
+    return;
+  }
+  if (!response.ok) {
+    addLocalLog('ERROR', 'FRONTEND', response.message);
+    setUi((prev) => ({ ...prev, message: response.message }));
+    return;
+  }
+  const mode = activeDebug ? PROCESS_MODES.debug : PROCESS_MODES.generate;
+  const detail = formatSuccessLogDetail(response.data, response.meta, mode);
+  addLocalLog('INFO', 'FRONTEND', 'Respuesta SAIL recibida correctamente', detail);
+  const nextResult = { ...response.data, debugIteration: activeDebug ? activeDebug.iteration : 0 };
+  setUi((prev) => ({ ...prev, result: nextResult, meta: response.meta || null }));
+  if (activeDebug) setDebugContext(null);
+}
+
 export function useAppState() {
   const [input, setInput] = useState(INITIAL_INPUT);
   const [ui, setUi] = useState(INITIAL_UI);
+  const [debugContext, setDebugContext] = useState(null);
   const { rateLimit, countdown, applyRateLimit } = useRateCountdown();
   const { logs, addLocalLog, syncLogs, clearAllLogs } = useSystemLogs();
   const onTranscript = useCallback((text) => {
@@ -54,25 +87,15 @@ export function useAppState() {
   }, []);
 
   const handleSubmit = async () => {
+    const activeDebug = debugContext;
     media.stopSpeaking?.();
-    setUi((prev) => ({ ...prev, loading: true, message: '', result: null }));
+    setUi((prev) => ({ ...prev, loading: true, message: '', result: null, meta: null }));
     try {
-      const payloadInput = await prepareSubmissionInput(input, addLocalLog, setInput);
-      addLocalLog('INFO', 'FRONTEND', 'Enviando consulta a /api/process...', payloadInput.imageFile ? `Con imagen: ${payloadInput.imageFile.name}` : null);
-      const response = await processRequest({ ...payloadInput });
-      syncRateLimitFromResponse(response, applyRateLimit);
-      if (response.status === 'rate_limited') {
-        addLocalLog('WARN', 'FRONTEND', `Límite alcanzado (${response.retryAfterSeconds}s)`);
-        setUi((prev) => ({ ...prev, message: `${response.message} (${response.retryAfterSeconds}s)` }));
-        return;
-      }
-      if (!response.ok) {
-        addLocalLog('ERROR', 'FRONTEND', response.message);
-        setUi((prev) => ({ ...prev, message: response.message }));
-        return;
-      }
-      addLocalLog('INFO', 'FRONTEND', 'Respuesta SAIL recibida correctamente', response.data?.usedAutoTxt ? 'Auto-TXT activo' : null);
-      setUi((prev) => ({ ...prev, result: response.data }));
+      const prepared = await prepareSubmissionInput(input, addLocalLog, setInput);
+      const payload = buildSubmissionPayload(prepared, activeDebug);
+      addLocalLog('INFO', 'FRONTEND', 'Enviando consulta a /api/process...', buildSubmitLogDetail(prepared, activeDebug));
+      const response = await processRequest(payload);
+      applyProcessOutcome({ response, activeDebug, applyRateLimit, addLocalLog, setUi, setDebugContext });
     } catch (caught) {
       addLocalLog('ERROR', 'FRONTEND', `Error de red: ${caught.message}`);
       setUi((prev) => ({ ...prev, message: `Error inesperado: ${caught.message}` }));
@@ -82,11 +105,29 @@ export function useAppState() {
     }
   };
 
+  const startDebugMode = () => {
+    const next = createDebugContext(ui.result, debugContext);
+    if (!next) return;
+    const isNew = !debugContext || debugContext.previousCode !== next.previousCode;
+    setDebugContext(next);
+    if (isNew) {
+      setInput(INITIAL_INPUT);
+      addLocalLog('INFO', 'FRONTEND', `Modo depuración activado (Iteración #${next.iteration})`);
+    }
+  };
+
+  const cancelDebugMode = () => {
+    if (!debugContext) return;
+    setDebugContext(null);
+    addLocalLog('INFO', 'FRONTEND', 'Modo depuración cancelado');
+  };
+
   const handleClearAll = () => {
     media.stopSpeaking?.();
     if (media.isListening) media.stopDictation?.();
     setInput(INITIAL_INPUT);
-    setUi((prev) => ({ ...prev, result: null, message: '' }));
+    setDebugContext(null);
+    setUi((prev) => ({ ...prev, result: null, meta: null, message: '' }));
     addLocalLog('INFO', 'FRONTEND', 'Espacio de trabajo limpiado');
   };
 
@@ -94,6 +135,9 @@ export function useAppState() {
   const setUiField = (key, value) => setUi((prev) => ({ ...prev, [key]: value }));
   const status = ui.loading ? STATUS.loading : countdown > 0 ? STATUS.rateLimited : STATUS.idle;
 
-  return { input, ui, media, rateLimit, countdown, status, logs, syncLogs, clearAllLogs, setInputField, setUiField, handleSubmit, handleClearAll };
-
+  return {
+    input, ui, debugContext, media, rateLimit, countdown, status, logs,
+    syncLogs, clearAllLogs, setInputField, setUiField,
+    handleSubmit, handleClearAll, startDebugMode, cancelDebugMode,
+  };
 }

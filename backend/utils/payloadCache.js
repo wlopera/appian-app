@@ -5,6 +5,16 @@ function computeFingerprint(parts) {
   return crypto.createHash('sha256').update(serialized).digest('hex');
 }
 
+function buildPayloadFingerprint(payload = {}, config = {}) {
+  return computeFingerprint({
+    aiModel: config.aiModel || null,
+    appianVersion: config.appianVersion || null,
+    mode: payload.mode || 'generate',
+    previousCode: payload.mode === 'debug' ? (payload.previousCode || null) : null,
+    parts: payload.parts || [],
+  });
+}
+
 function createPayloadCache(configModule, clock = () => Date.now()) {
   const entries = new Map();
   const cacheConfig = configModule.getCacheConfig();
@@ -45,4 +55,4 @@ function createPayloadCache(configModule, clock = () => Date.now()) {
   return { get, set, stats, clear: () => entries.clear() };
 }
 
-module.exports = { createPayloadCache, computeFingerprint };
+module.exports = { createPayloadCache, computeFingerprint, buildPayloadFingerprint };

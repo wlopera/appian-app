@@ -1,4 +1,4 @@
-import { API_BASE_URL, API_ROUTES } from '../config/uiConfig';
+import { API_BASE_URL, API_ROUTES, PROCESS_MODES } from '../config/uiConfig.js';
 
 const DEFAULT_ERROR_MESSAGE = 'No se pudo conectar con el servidor local.';
 
@@ -27,6 +27,7 @@ function toResult(response, payload) {
     message: payload.message || DEFAULT_ERROR_MESSAGE,
     body: payload,
     data: payload.data || null,
+    meta: payload.meta || null,
     rateLimit,
     retryAfterSeconds,
   };
@@ -63,9 +64,21 @@ export async function getRateStatus() {
   }
 }
 
-export function buildProcessForm({ prompt, autoTxtFile, imageFile, autoTxtManual }) {
+export function buildProcessForm({
+  prompt,
+  autoTxtFile,
+  imageFile,
+  autoTxtManual,
+  mode = PROCESS_MODES.generate,
+  previousCode,
+}) {
   const form = new FormData();
+  const normalizedMode = mode === PROCESS_MODES.debug ? PROCESS_MODES.debug : PROCESS_MODES.generate;
   form.append('prompt', prompt);
+  form.append('mode', normalizedMode);
+  if (normalizedMode === PROCESS_MODES.debug && typeof previousCode === 'string' && previousCode.trim()) {
+    form.append('previousCode', previousCode);
+  }
   if (autoTxtFile) form.append('autoTxtFile', autoTxtFile);
   if (imageFile) form.append('imageFile', imageFile);
   if (autoTxtManual) form.append('autoTxtManual', 'true');

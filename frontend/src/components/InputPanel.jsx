@@ -1,7 +1,7 @@
-import { useRef } from 'react';
+import { useEffect, useRef } from 'react';
 import { FORM } from '../config/uiConfig';
 import { countLines } from '../utils/ttsSanitizer';
-import AutoTxtSwitch from './AutoTxtSwitch';
+import DebugModeBanner from './DebugModeBanner';
 import ImagePreview from './ImagePreview';
 import { FileTextIcon, ImageIcon, MicIcon } from './UiIcons';
 
@@ -12,36 +12,32 @@ function AttachmentChip({ name, onRemove }) {
   return (
     <span className="theme-transition inline-flex items-center gap-2 rounded-[var(--radius-chip)] border border-[var(--border-subtle)] bg-[var(--bg-btn-secondary)] px-3 py-1 text-xs text-[var(--text-primary)]">
       <span className="max-w-44 truncate">{name}</span>
-      <button type="button" onClick={onRemove} className="cursor-pointer text-[var(--status-error)] hover:opacity-80" aria-label={`Quitar ${name}`}>
-        ×
-      </button>
+      <button type="button" onClick={onRemove} className="cursor-pointer text-[var(--status-error)] hover:opacity-80" aria-label={`Quitar ${name}`}>×</button>
     </span>
   );
 }
 
-function InputHeader({ countdown, isLoading, blocked, onClear, onSubmit }) {
+function getPastedImage(clipboardData) {
+  for (const item of clipboardData?.items || []) {
+    if (item.type.startsWith('image/')) return item.getAsFile();
+  }
+  return null;
+}
+
+function InputHeader({ countdown, isLoading, isDebug, blocked, onClear, onSubmit }) {
+  const submitLabel = isLoading ? 'Procesando…' : isDebug ? 'Enviar corrección' : 'Enviar';
   return (
     <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
       <h2 className="text-base font-semibold text-[var(--text-primary)]">Entrada</h2>
       <div className="flex flex-wrap items-center gap-2">
         {countdown > 0 && <span className="text-xs font-medium text-[var(--status-warning)]">Reintenta en {countdown}s</span>}
-        <button
-          type="button"
-          onClick={onClear}
-          disabled={isLoading}
-          title="Limpiar entrada, adjuntos y salida"
-          className="theme-transition cursor-pointer rounded-[var(--radius-btn-secondary)] px-3 py-1.5 text-xs font-medium text-[var(--text-secondary)] hover:bg-[var(--bg-btn-secondary)] hover:text-[var(--text-primary)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)] disabled:cursor-not-allowed disabled:opacity-40"
-        >
+        <button type="button" onClick={onClear} disabled={isLoading} title="Limpiar entrada, adjuntos y salida"
+          className="theme-transition cursor-pointer rounded-[var(--radius-btn-secondary)] px-3 py-1.5 text-xs font-medium text-[var(--text-secondary)] hover:bg-[var(--bg-btn-secondary)] hover:text-[var(--text-primary)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)] disabled:cursor-not-allowed disabled:opacity-40">
           Limpiar
         </button>
-        <button
-          type="button"
-          onClick={onSubmit}
-          disabled={blocked}
-          title="Enviar (Ctrl + Enter)"
-          className="theme-transition inline-flex cursor-pointer items-center gap-2 rounded-[var(--radius-btn-primary)] bg-[var(--bg-btn-primary)] px-4 py-1.5 text-xs font-semibold text-[var(--text-on-primary)] hover:bg-[var(--bg-btn-primary-hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)] disabled:cursor-not-allowed disabled:opacity-40"
-        >
-          <span>{isLoading ? 'Procesando…' : 'Enviar'}</span>
+        <button type="button" onClick={onSubmit} disabled={blocked} title="Enviar (Ctrl + Enter)"
+          className="theme-transition inline-flex cursor-pointer items-center gap-2 rounded-[var(--radius-btn-primary)] bg-[var(--bg-btn-primary)] px-4 py-1.5 text-xs font-semibold text-[var(--text-on-primary)] hover:bg-[var(--bg-btn-primary-hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)] disabled:cursor-not-allowed disabled:opacity-40">
+          <span>{submitLabel}</span>
           {!isLoading && <kbd className="rounded bg-[var(--bg-keycap)] px-1.5 py-0.5 font-sans text-[10px] font-medium tracking-tight">Ctrl ↵</kbd>}
         </button>
       </div>
@@ -49,7 +45,7 @@ function InputHeader({ countdown, isLoading, blocked, onClear, onSubmit }) {
   );
 }
 
-function InputActions({ media, textInputRef, imageInputRef, onAutoTxtFileChange, onImageFileChange, autoTxtManual, isLoading, onAutoTxtManualChange }) {
+function InputActions({ media, textInputRef, imageInputRef, onAutoTxtFileChange, onImageFileChange }) {
   const dictateClass = media.isListening
     ? 'theme-transition inline-flex cursor-pointer items-center gap-1.5 rounded-[var(--radius-btn-secondary)] border border-[var(--status-error-border)] bg-[var(--status-error-bg)] px-3 py-1.5 text-xs font-medium text-[var(--status-error)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]'
     : `${SECONDARY_BTN} disabled:cursor-not-allowed disabled:opacity-40`;
@@ -64,38 +60,37 @@ function InputActions({ media, textInputRef, imageInputRef, onAutoTxtFileChange,
         <FileTextIcon className="h-3.5 w-3.5 text-[var(--text-secondary)]" />
         <span>Adjuntar .txt</span>
       </button>
-      <input ref={textInputRef} type="file" accept={FORM.acceptedTextAttachments} className="hidden" onChange={(e) => onAutoTxtFileChange(e.target.files?.[0] || null)} />
+      <input ref={textInputRef} type="file" accept={FORM.acceptedTextAttachments} className="hidden" onChange={(e) => { onAutoTxtFileChange(e.target.files?.[0] || null); e.target.value = ''; }} />
       <button type="button" onClick={() => imageInputRef.current?.click()} className={SECONDARY_BTN}>
         <ImageIcon className="h-3.5 w-3.5 text-[var(--text-secondary)]" />
         <span>Adjuntar imagen</span>
       </button>
-      <input ref={imageInputRef} type="file" accept={FORM.acceptedImageAttachments} className="hidden" onChange={(e) => onImageFileChange(e.target.files?.[0] || null)} />
-      <AutoTxtSwitch checked={Boolean(autoTxtManual)} disabled={isLoading} onToggle={onAutoTxtManualChange} />
+      <input ref={imageInputRef} type="file" accept={FORM.acceptedImageAttachments} className="hidden" onChange={(e) => { onImageFileChange(e.target.files?.[0] || null); e.target.value = ''; }} />
     </div>
   );
 }
 
 export default function InputPanel({
   prompt, onPromptChange, autoTxtFile, onAutoTxtFileChange, imageFile, onImageFileChange,
-  autoTxtLineThreshold, autoTxtManual, onAutoTxtManualChange, isLoading, countdown, onSubmit, onClear, media,
+  autoTxtLineThreshold, isLoading, countdown,
+  onSubmit, onClear, media, debugContext, onCancelDebug,
 }) {
   const textInputRef = useRef(null);
   const imageInputRef = useRef(null);
+  const textareaRef = useRef(null);
   const lineCount = countLines(prompt);
-  const previewAutoTxt = Boolean(autoTxtManual) || (autoTxtLineThreshold > 0 && lineCount > autoTxtLineThreshold);
+  const previewAutoTxt = autoTxtLineThreshold > 0 && lineCount > autoTxtLineThreshold;
   const blocked = isLoading || countdown > 0 || !prompt.trim();
+  const placeholder = debugContext
+    ? 'Describe el error de Appian Designer o pega una captura (Ctrl + V imagen · Ctrl + Enter enviar)…'
+    : 'Describe el requerimiento SAIL o pega el error (Ctrl + V imagen · Ctrl + Enter enviar)…';
+  useEffect(() => { if (debugContext) textareaRef.current?.focus(); }, [debugContext]);
 
   const handlePaste = (e) => {
-    const items = e.clipboardData?.items;
-    if (!items) return;
-    for (const item of items) {
-      if (item.type.startsWith('image/')) {
-        e.preventDefault();
-        const file = item.getAsFile();
-        if (file) onImageFileChange(file);
-        break;
-      }
-    }
+    const file = getPastedImage(e.clipboardData);
+    if (!file) return;
+    e.preventDefault();
+    onImageFileChange(file);
   };
 
   const handleKeyDown = (e) => {
@@ -107,13 +102,15 @@ export default function InputPanel({
 
   return (
     <section className="theme-transition flex flex-col rounded-[var(--radius-card)] border border-[var(--border-card)] bg-[var(--bg-card)] p-5 shadow-[var(--shadow-card)]">
-      <InputHeader countdown={countdown} isLoading={isLoading} blocked={blocked} onClear={onClear} onSubmit={onSubmit} />
+      <InputHeader countdown={countdown} isLoading={isLoading} isDebug={Boolean(debugContext)} blocked={blocked} onClear={onClear} onSubmit={onSubmit} />
+      <DebugModeBanner debugContext={debugContext} disabled={isLoading} onCancel={onCancelDebug} />
       <textarea
+        ref={textareaRef}
         value={prompt}
         onChange={(e) => onPromptChange(e.target.value)}
         onPaste={handlePaste}
         onKeyDown={handleKeyDown}
-        placeholder="Describe el requerimiento SAIL o pega el error (Ctrl + V imagen · Ctrl + Enter enviar)…"
+        placeholder={placeholder}
         rows={9}
         className="theme-transition w-full flex-1 resize-y rounded-[var(--radius-input)] border border-[var(--border-input)] bg-[var(--bg-input)] p-3.5 font-mono text-sm leading-relaxed text-[var(--text-primary)] placeholder:text-[var(--text-secondary)] focus:outline-none focus:ring-2 focus:ring-[var(--focus-ring)]"
       />
@@ -125,7 +122,7 @@ export default function InputPanel({
           </span>
         )}
       </div>
-      <InputActions media={media} textInputRef={textInputRef} imageInputRef={imageInputRef} onAutoTxtFileChange={onAutoTxtFileChange} onImageFileChange={onImageFileChange} autoTxtManual={autoTxtManual} isLoading={isLoading} onAutoTxtManualChange={onAutoTxtManualChange} />
+      <InputActions media={media} textInputRef={textInputRef} imageInputRef={imageInputRef} onAutoTxtFileChange={onAutoTxtFileChange} onImageFileChange={onImageFileChange} />
       {(autoTxtFile || imageFile) && (
         <div className="mt-3 flex flex-wrap gap-2">
           {autoTxtFile && <AttachmentChip name={autoTxtFile.name} onRemove={() => onAutoTxtFileChange(null)} />}

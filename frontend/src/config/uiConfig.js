@@ -92,3 +92,26 @@ export const IMAGE_COMPRESSION = Object.freeze({
   fallbackMimeType: 'image/jpeg',
   compressibleMimeTypes: Object.freeze(['image/png', 'image/jpeg', 'image/webp']),
 });
+
+export const PROCESS_MODES = Object.freeze({
+  generate: 'generate',
+  debug: 'debug',
+});
+
+export const URL_STATUS_BADGES = Object.freeze({
+  extracted: Object.freeze({
+    label: 'URL extraída',
+    tone: 'info',
+    title: 'El contenido de la URL se extrajo y envió como contexto.',
+  }),
+  fallback_search: Object.freeze({
+    label: 'URL vía búsqueda web',
+    tone: 'warning',
+    title: 'No se pudo leer la URL directamente; se usó respaldo googleSearch.',
+  }),
+  failed: Object.freeze({
+    label: 'URL omitida (seguridad)',
+    tone: 'error',
+    title: 'La URL fue bloqueada por política anti-SSRF o no pudo procesarse.',
+  }),
+});

@@ -67,5 +67,14 @@
     "maxTtsRate": 2,
     "aiModelMaxLength": 120,
     "apiKeyMaxLength": 512
-  }
+  },
+  "urlFetchTimeoutMs": 5000,
+  "urlMaxBytes": 1048576,
+  "urlMaxChars": 12000,
+  "urlMaxRedirects": 5,
+  "urlMinContentChars": 50,
+  "urlAllowedContentTypes": [
+    "text/html",
+    "text/plain"
+  ]
 }

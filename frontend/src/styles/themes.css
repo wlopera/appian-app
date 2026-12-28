@@ -3,20 +3,20 @@
   color-scheme: dark;
   --bg-app: #111111;
   --bg-card: #1A1A1A;
-  --bg-input: #141414;
-  --bg-code: #121212;
-  --bg-btn-secondary: #222224;
-  --bg-btn-secondary-hover: #2C2C2E;
-  --bg-btn-primary: #2C2C2E;
-  --bg-btn-primary-hover: #3A3A3C;
+  --bg-input: #252528;
+  --bg-code: #232326;
+  --bg-btn-secondary: #2E2E32;
+  --bg-btn-secondary-hover: #38383D;
+  --bg-btn-primary: #343438;
+  --bg-btn-primary-hover: #424247;
   --bg-keycap: rgba(255, 255, 255, 0.12);
   --bg-modal-backdrop: rgba(0, 0, 0, 0.72);
   --bg-drawer-backdrop: rgba(0, 0, 0, 0.24);
   --text-primary: #F2F2F2;
-  --text-secondary: #8E8E93;
+  --text-secondary: #A1A1AA;
   --text-on-primary: #F2F2F2;
   --border-card: rgba(255, 255, 255, 0.08);
-  --border-input: rgba(255, 255, 255, 0.08);
+  --border-input: rgba(255, 255, 255, 0.10);
   --border-subtle: rgba(255, 255, 255, 0.06);
   --border-drawer: rgba(255, 255, 255, 0.14);
   --shadow-card: 0 4px 20px rgba(0, 0, 0, 0.4);
@@ -87,6 +87,10 @@
     color 0.2s ease,
     border-color 0.2s ease,
     box-shadow 0.2s ease;
+}
+
+:root:not([data-theme='light']) .log-drawer-body {
+  background-color: var(--bg-code);
 }
 
 @media (prefers-reduced-motion: reduce) {

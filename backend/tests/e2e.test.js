@@ -42,8 +42,9 @@ test('E2E: config -> Auto-TXT -> SAIL validado -> caché y cuota', async () => {
     const first = await postProcess(server.baseUrl, form);
     const body = await first.json();
     assert.equal(first.status, 200);
-    assert.deepEqual(Object.keys(body).sort(), ['data', 'rateLimit', 'status']);
+    assert.deepEqual(Object.keys(body).sort(), ['data', 'meta', 'rateLimit', 'status']);
     assert.deepEqual(body.data, { ...SUCCESS, usedAutoTxt: true });
+    assert.deepEqual(body.meta, { urlExtractionStatus: 'none' });
     assert.equal(body.rateLimit.remaining, 4);
     assert.equal(env.calls[0].config.responseMimeType, 'application/json');
     assert.equal(env.calls[0].contents.length, 2);

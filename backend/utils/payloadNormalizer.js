@@ -1,4 +1,19 @@
-const { PayloadError, validatePrompt, validateAttachment } = require('./attachmentValidator');
+const {
+  PAYLOAD_MODES,
+  PayloadError,
+  validatePrompt,
+  validateMode,
+  validatePreviousCode,
+  validateAttachment,
+} = require('./attachmentValidator');
+const { extractFirstUrl } = require('./urlSecurity');
+
+const URL_EXTRACTION_STATUS = {
+  NONE: 'none',
+  EXTRACTED: 'extracted',
+  FALLBACK_SEARCH: 'fallback_search',
+  FAILED: 'failed',
+};
 
 function countLines(text) {
   return text.split(/\r\n|\r|\n/).length;
@@ -21,25 +36,35 @@ function optionalAttachment(file, uploadsConfig, kind) {
 }
 
 function describeAutoTxt(autoTxt) {
-  return {
-    text: `Archivo adjunto ${autoTxt.filename}:\n${autoTxt.buffer.toString('utf8')}`,
-  };
+  return { text: `Archivo adjunto ${autoTxt.filename}:\n${autoTxt.buffer.toString('utf8')}` };
 }
 
-function buildParts(prompt, autoTxt, packedFromPrompt, imageFile) {
+function formatDebugCodePart(previousCode) {
+  return { text: `[CODIGO_SAIL_PREVIO]\n${previousCode}\n[/CODIGO_SAIL_PREVIO]` };
+}
+
+function buildParts(prompt, autoTxt, packedFromPrompt, imageFile, previousCode) {
   const parts = [];
-  if (packedFromPrompt) parts.push(describeAutoTxt(autoTxt));
-  else parts.push({ text: prompt });
+  parts.push(packedFromPrompt ? describeAutoTxt(autoTxt) : { text: prompt });
   if (autoTxt && !packedFromPrompt) parts.push(describeAutoTxt(autoTxt));
+  if (previousCode) parts.push(formatDebugCodePart(previousCode));
   if (imageFile) {
     parts.push({
-      inlineData: {
-        mimeType: imageFile.mimetype,
-        data: imageFile.buffer.toString('base64'),
-      },
+      inlineData: { mimeType: imageFile.mimetype, data: imageFile.buffer.toString('base64') },
     });
   }
   return parts;
+}
+
+function resolveAutoTxt(prompt, autoTxtFile, manual, uploadsConfig, threshold) {
+  const lineCount = countLines(prompt);
+  const useAutoTxt = Boolean(autoTxtFile) || manual || lineCount > threshold;
+  const packedFromPrompt = !autoTxtFile && useAutoTxt;
+  const autoTxt = autoTxtFile || (packedFromPrompt ? packAutoTxt(prompt, uploadsConfig) : null);
+  if (autoTxt && autoTxt.buffer.length > uploadsConfig.maxTextBytes) {
+    throw new PayloadError('El contenido empaquetado supera el tamaño máximo permitido.');
+  }
+  return { lineCount, useAutoTxt, packedFromPrompt, autoTxt };
 }
 
 function normalizePayload(req, configModule) {
@@ -48,21 +73,56 @@ function normalizePayload(req, configModule) {
   const body = req.body || {};
   const files = req.files || {};
   const prompt = validatePrompt(body.prompt, uploadsConfig);
+  const mode = validateMode(body.mode);
+  const previousCode = validatePreviousCode(body.previousCode, mode, uploadsConfig);
   const autoTxtFile = optionalAttachment(files.autoTxtFile && files.autoTxtFile[0], uploadsConfig, 'text');
   const imageFile = optionalAttachment(files.imageFile && files.imageFile[0], uploadsConfig, 'image');
   const manual = parseManualFlag(body.autoTxtManual);
-  const lineCount = countLines(prompt);
-  const useAutoTxt = Boolean(autoTxtFile) || manual || lineCount > threshold;
-  const packedFromPrompt = !autoTxtFile && useAutoTxt;
-  const autoTxt = autoTxtFile || (packedFromPrompt ? packAutoTxt(prompt, uploadsConfig) : null);
-  if (autoTxt && autoTxt.buffer.length > uploadsConfig.maxTextBytes) {
-    throw new PayloadError('El contenido empaquetado supera el tamaño máximo permitido.');
-  }
+  const packed = resolveAutoTxt(prompt, autoTxtFile, manual, uploadsConfig, threshold);
   return {
-    usedAutoTxt: useAutoTxt,
-    parts: buildParts(prompt, autoTxt, packedFromPrompt, imageFile),
-    meta: { lineCount, threshold, autoTxtFilename: autoTxt ? autoTxt.filename : null },
+    mode,
+    previousCode,
+    usedAutoTxt: packed.useAutoTxt,
+    detectedUrl: extractFirstUrl(prompt),
+    urlFallbackRequired: false,
+    urlExtractionStatus: URL_EXTRACTION_STATUS.NONE,
+    parts: buildParts(prompt, packed.autoTxt, packed.packedFromPrompt, imageFile, previousCode),
+    meta: { lineCount: packed.lineCount, threshold, autoTxtFilename: packed.autoTxt ? packed.autoTxt.filename : null },
   };
 }
 
-module.exports = { normalizePayload, countLines, parseManualFlag, packAutoTxt, PayloadError };
+function formatExtractedUrlPart(url, content) {
+  return { text: `[CONTENIDO_URL_EXTRAIDO: ${url}]\n${content}\n[/CONTENIDO_URL_EXTRAIDO]` };
+}
+
+function attachUrlExtraction(payload, extraction) {
+  if (!payload.detectedUrl) {
+    return { ...payload, urlFallbackRequired: false, urlExtractionStatus: URL_EXTRACTION_STATUS.NONE };
+  }
+  if (extraction && extraction.ok && extraction.content) {
+    const sourceUrl = extraction.url || payload.detectedUrl;
+    return {
+      ...payload,
+      parts: [...payload.parts, formatExtractedUrlPart(sourceUrl, extraction.content)],
+      urlFallbackRequired: false,
+      urlExtractionStatus: URL_EXTRACTION_STATUS.EXTRACTED,
+    };
+  }
+  if (extraction && extraction.blocked) {
+    return { ...payload, urlFallbackRequired: false, urlExtractionStatus: URL_EXTRACTION_STATUS.FAILED };
+  }
+  return { ...payload, urlFallbackRequired: true, urlExtractionStatus: URL_EXTRACTION_STATUS.FALLBACK_SEARCH };
+}
+
+module.exports = {
+  normalizePayload,
+  attachUrlExtraction,
+  formatExtractedUrlPart,
+  formatDebugCodePart,
+  URL_EXTRACTION_STATUS,
+  PAYLOAD_MODES,
+  countLines,
+  parseManualFlag,
+  packAutoTxt,
+  PayloadError,
+};

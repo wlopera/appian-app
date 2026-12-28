@@ -1,7 +1,7 @@
 const { GoogleGenAI } = require('@google/genai');
-const { buildSystemInstruction, RESPONSE_JSON_SCHEMA } = require('./aiInstructions');
+const { buildGenerateConfig } = require('./aiInstructions');
 const { validateSailOutput } = require('../utils/sailValidator');
-const { createPayloadCache, computeFingerprint } = require('../utils/payloadCache');
+const { createPayloadCache, buildPayloadFingerprint } = require('../utils/payloadCache');
 const { addLog } = require('../utils/logger');
 
 const PROVIDER_ERROR_MESSAGE = 'No se pudo obtener una respuesta válida del proveedor de IA.';
@@ -17,18 +17,23 @@ class AiProviderError extends Error {
 }
 
 function stripFences(raw) {
-  return String(raw || '')
-    .trim()
-    .replace(/^```(?:json)?\s*/i, '')
-    .replace(/\s*```$/, '')
-    .trim();
+  return String(raw || '').trim().replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/, '').trim();
+}
+
+function extractJsonCandidate(raw) {
+  const cleaned = stripFences(raw);
+  if (cleaned.startsWith('{') && cleaned.endsWith('}')) return cleaned;
+  const fenced = String(raw || '').match(/```(?:json)?\s*([\s\S]*?)```/i);
+  if (fenced && fenced[1]) return fenced[1].trim();
+  const start = cleaned.indexOf('{');
+  const end = cleaned.lastIndexOf('}');
+  return start >= 0 && end > start ? cleaned.slice(start, end + 1) : cleaned;
 }
 
 function parseStructuredResponse(raw, sailConfig) {
   try {
-    const parsed = JSON.parse(stripFences(raw));
-    if (parsed && typeof parsed.spokenSummary === 'string'
-      && typeof parsed.codeOutput === 'string') {
+    const parsed = JSON.parse(extractJsonCandidate(raw));
+    if (parsed && typeof parsed.spokenSummary === 'string' && typeof parsed.codeOutput === 'string') {
       return validateSailOutput(parsed, sailConfig);
     }
     throw new Error('Campos canónicos ausentes');
@@ -38,31 +43,29 @@ function parseStructuredResponse(raw, sailConfig) {
   }
 }
 
-function defaultGetClient(apiKey) {
-  return new GoogleGenAI({ apiKey });
-}
-
-function defaultDelay(ms) {
-  return new Promise((resolve) => setTimeout(resolve, ms));
-}
+const defaultGetClient = (apiKey) => new GoogleGenAI({ apiKey });
+const defaultDelay = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 function backoffMs(aiConfig, attempt) {
-  const factor = aiConfig.retryBackoffFactor || 1;
-  const scaled = aiConfig.retryBackoffMs * (factor ** attempt);
+  const scaled = aiConfig.retryBackoffMs * ((aiConfig.retryBackoffFactor || 1) ** attempt);
   return Math.min(scaled, aiConfig.maxRetryBackoffMs);
 }
 
 function toProviderError(error, aiConfig) {
   if (error instanceof AiProviderError) {
-    const status = error.httpStatus > 0
-      ? error.httpStatus
-      : (error.retryable ? aiConfig.providerErrorStatus : aiConfig.providerUnavailableStatus);
-    return new AiProviderError(status, error.message, error.retryable);
+    const fallback = error.retryable ? aiConfig.providerErrorStatus : aiConfig.providerUnavailableStatus;
+    return new AiProviderError(error.httpStatus > 0 ? error.httpStatus : fallback, error.message, error.retryable);
   }
   if (error && (error.status === 401 || error.status === 403 || error.status === 429)) {
     return new AiProviderError(aiConfig.providerUnavailableStatus, PROVIDER_ERROR_MESSAGE, false);
   }
   return new AiProviderError(aiConfig.providerErrorStatus, PROVIDER_ERROR_MESSAGE, true);
+}
+
+function unwrapCached(entry) {
+  if (!entry) return null;
+  if (entry.data && entry.meta) return entry;
+  return { data: entry, meta: { urlExtractionStatus: 'none' } };
 }
 
 function formatRequestMeta(currentConfig, payload) {
@@ -72,6 +75,8 @@ function formatRequestMeta(currentConfig, payload) {
     `Appian: v${currentConfig.appianVersion}`,
     'Temp: 0.1',
     `Modo: ${payload.usedAutoTxt ? 'Auto-TXT' : 'Texto'}`,
+    `Flujo: ${payload.mode === 'debug' ? 'debug' : 'generate'}`,
+    `URL: ${payload.urlExtractionStatus || 'none'}`,
     `Imagen: ${hasImage ? 'Sí' : 'No'}`,
     `Partes: ${payload.parts.length}`,
   ].join(' | ');
@@ -85,12 +90,11 @@ function createAiService(configModule, options = {}) {
   const maxAttempts = aiConfig.retryAttempts + 1;
 
   function cacheKey(payload) {
-    const { aiModel, appianVersion } = configModule.getConfig();
-    return computeFingerprint({ aiModel, appianVersion, parts: payload.parts });
+    return buildPayloadFingerprint(payload, configModule.getConfig());
   }
 
   function getCached(payload) {
-    const cached = cache ? cache.get(cacheKey(payload)) : null;
+    const cached = cache ? unwrapCached(cache.get(cacheKey(payload))) : null;
     if (cached) addLog('INFO', 'CACHE', 'Respuesta servida desde caché local (0 cuota consumida)');
     return cached;
   }
@@ -99,33 +103,31 @@ function createAiService(configModule, options = {}) {
     const apiKey = configModule.getApiKey();
     if (!apiKey) throw new AiProviderError(configModule.getAiConfig().providerUnavailableStatus, MISSING_KEY_MESSAGE);
     const currentConfig = configModule.getConfig();
-    const client = getClient(apiKey);
-    addLog('INFO', 'GEMINI_REQ', 'Enviando petición a Gemini', formatRequestMeta(currentConfig, payload));
-
-    const response = await client.models.generateContent({
+    const meta = formatRequestMeta(currentConfig, payload);
+    addLog('INFO', 'GEMINI_REQ', 'Enviando petición a Gemini', meta);
+    if (payload.urlFallbackRequired) {
+      addLog('INFO', 'GOOGLE_SEARCH', 'Activando fallback googleSearch en Gemini', meta);
+    }
+    const response = await getClient(apiKey).models.generateContent({
       model: currentConfig.aiModel,
       contents: payload.parts,
-      config: {
-        systemInstruction: buildSystemInstruction(currentConfig.appianVersion),
-        temperature: 0.1,
-        responseMimeType: 'application/json',
-        responseJsonSchema: RESPONSE_JSON_SCHEMA,
-      },
+      config: buildGenerateConfig(currentConfig, payload),
     });
     return parseStructuredResponse(response && response.text, configModule.getSailConfig());
   }
 
-  async function generate(payload, { skipCacheLookup = false } = {}) {
+  async function generate(payload, { skipCacheLookup = false, cachePayload = null } = {}) {
+    const keySource = cachePayload || payload;
     if (!skipCacheLookup) {
-      const cached = getCached(payload);
-      if (cached) return cached;
+      const cached = getCached(keySource);
+      if (cached) return cached.data;
     }
-    const key = cacheKey(payload);
+    const key = cacheKey(keySource);
     let lastError;
     for (let attempt = 0; attempt < maxAttempts; attempt += 1) {
       try {
         const result = await singleAttempt(payload);
-        if (cache) cache.set(key, result);
+        if (cache) cache.set(key, { data: result, meta: { urlExtractionStatus: payload.urlExtractionStatus || 'none' } });
         return result;
       } catch (error) {
         console.error('[Gemini API Error]:', error?.status || '', error?.message || error);

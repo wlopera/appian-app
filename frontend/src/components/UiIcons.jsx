@@ -110,3 +110,13 @@ export function TerminalIcon({ className = 'h-3.5 w-3.5' }) {
     </svg>
   );
 }
+
+export function BugIcon({ className = 'h-3.5 w-3.5' }) {
+  return (
+    <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <rect x="8" y="6" width="8" height="13" rx="4" />
+      <path d="M9 6V4.5a3 3 0 0 1 6 0V6" />
+      <path d="M8 10H4M8 14H4M16 10h4M16 14h4M7 7 5 5M17 7l2-2M7 17l-2 2M17 17l2 2" />
+    </svg>
+  );
+}

@@ -3,10 +3,12 @@ const SUCCESS = {
   codeOutput: 'a!localVariables(local!x: 1, a!textField(value: local!x))',
 };
 
-function buildForm({ prompt, autoTxtManual, autoTxtFile, imageFile }) {
+function buildForm({ prompt, autoTxtManual, autoTxtFile, imageFile, mode, previousCode }) {
   const form = new FormData();
   if (prompt !== undefined) form.set('prompt', prompt);
   if (autoTxtManual !== undefined) form.set('autoTxtManual', String(autoTxtManual));
+  if (mode !== undefined) form.set('mode', mode);
+  if (previousCode !== undefined) form.set('previousCode', previousCode);
   if (autoTxtFile) {
     form.set('autoTxtFile', new Blob([autoTxtFile.content], { type: autoTxtFile.mimetype }), autoTxtFile.filename);
   }

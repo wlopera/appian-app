@@ -64,6 +64,17 @@ class ConfigModule {
     return this.settings.sail;
   }
 
+  getUrlExtractionConfig() {
+    return {
+      timeoutMs: this.settings.urlFetchTimeoutMs,
+      maxBytes: this.settings.urlMaxBytes,
+      maxChars: this.settings.urlMaxChars,
+      maxRedirects: this.settings.urlMaxRedirects,
+      minContentChars: this.settings.urlMinContentChars,
+      allowedContentTypes: this.settings.urlAllowedContentTypes,
+    };
+  }
+
   getPort() {
     return Number(process.env.PORT) || this.settings.port;
   }

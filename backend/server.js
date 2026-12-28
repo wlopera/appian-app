@@ -11,7 +11,12 @@ function createApp(options = {}) {
   const app = express();
 
   app.use(express.json({ limit: configModule.getJsonBodyLimit() }));
-  app.use(createAiRoutes({ configModule, rateLimiter, aiService }));
+  app.use(createAiRoutes({
+    configModule,
+    rateLimiter,
+    aiService,
+    urlExtractor: options.urlExtractor,
+  }));
 
   app.use((error, req, res, next) => {
     if (error && error.name === 'MulterError') {

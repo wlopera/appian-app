@@ -3,9 +3,10 @@ import InputPanel from './InputPanel';
 import OutputPanel from './OutputPanel';
 
 export default function AppWorkspace({
-  notice, config, prompt, onPromptChange, autoTxtManual, onAutoTxtManualChange,
+  notice, config, prompt, onPromptChange,
   autoTxtFile, onAutoTxtFileChange, imageFile, onImageFileChange,
-  loading, countdown, onSubmit, onClear, media, result, rateLimit,
+  debugContext, onStartDebug, onCancelDebug,
+  loading, countdown, onSubmit, onClear, media, result, meta, rateLimit,
   modalOpen, onCloseModal, onSavedConfig,
 }) {
   const isQuotaNotice = countdown > 0;
@@ -24,8 +25,6 @@ export default function AppWorkspace({
         <InputPanel
           prompt={prompt}
           onPromptChange={onPromptChange}
-          autoTxtManual={autoTxtManual}
-          onAutoTxtManualChange={onAutoTxtManualChange}
           autoTxtFile={autoTxtFile}
           onAutoTxtFileChange={onAutoTxtFileChange}
           imageFile={imageFile}
@@ -36,12 +35,18 @@ export default function AppWorkspace({
           onSubmit={onSubmit}
           onClear={onClear}
           media={media}
+          debugContext={debugContext}
+          onCancelDebug={onCancelDebug}
         />
         <OutputPanel
           result={result}
+          meta={meta}
           media={media}
           rateLimit={rateLimit}
           onSelectPrompt={onPromptChange}
+          onStartDebug={onStartDebug}
+          isDebugActive={Boolean(debugContext)}
+          isLoading={loading}
         />
       </div>
       {modalOpen && <ConfigModal config={config} onClose={onCloseModal} onSaved={onSavedConfig} />}
