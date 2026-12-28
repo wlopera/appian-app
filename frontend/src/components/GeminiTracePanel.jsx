@@ -3,6 +3,7 @@ import { HISTORY_UI, TIMING } from '../config/uiConfig';
 import { formatImageSize } from '../utils/imagePreview';
 import { formatTechnicalTraceForCopy } from '../utils/storyHistory';
 import { CheckIcon, ChevronIcon, CopyIcon, ImageIcon } from './UiIcons';
+import GroundingTraceSection from './GroundingTraceSection';
 
 const CODE_PRE_CLASS =
   'max-h-48 overflow-auto whitespace-pre-wrap break-words rounded-[var(--radius-input)] border border-[var(--border-input)] bg-[var(--bg-code)] p-3 font-mono text-xs leading-relaxed text-[var(--text-primary)]';
@@ -12,7 +13,7 @@ const COPY_BTN_CLASS =
 function buildMetaEntries(trace) {
   return [
     { key: 'model', label: 'Modelo', value: trace.model || '-' },
-    { key: 'appianVersion', label: 'Appian', value: trace.appianVersion || '-' },
+    { key: 'appianVersion', label: 'Appian', value: trace.appianVersion || 'auto' },
     { key: 'temperature', label: 'Temperatura', value: String(trace.temperature ?? '-') },
     { key: 'mode', label: 'Modo', value: trace.mode || '-' },
     { key: 'fromCache', label: 'Caché', value: trace.fromCache ? 'Sí' : 'No', tone: trace.fromCache ? 'info' : '' },
@@ -102,6 +103,7 @@ function TraceDetails({ trace }) {
   return (
     <div className="space-y-3">
       <TraceMetaGrid trace={trace} />
+      <GroundingTraceSection grounding={trace.grounding} />
       <div className="space-y-1">
         <span className="block text-[11px] font-semibold uppercase tracking-wide text-[var(--text-secondary)]">systemInstruction</span>
         <pre className={CODE_PRE_CLASS}>{trace.systemInstruction || '(vacío)'}</pre>

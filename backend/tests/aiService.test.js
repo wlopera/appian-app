@@ -122,3 +122,28 @@ test('sin clave de API falla sin reintentar con HTTP 503', async () => {
     fixture.cleanup();
   }
 });
+
+test('grounding proactivo sin URL usa googleSearch, omite schema y mantiene urlExtractionStatus none', async () => {
+  const fixture = createFixture();
+  fixture.configModule.updateConfig({ appianVersion: '' });
+  assert.ok(buildSystemInstruction(null).includes('Appian 24.x–26.x'));
+  assert.equal(buildSystemInstruction(null).includes('Appian null'), false);
+  assert.ok(buildSystemInstruction(null).includes('Old versions'));
+  const groundingMetadata = { groundingChunks: [{ web: { uri: 'https://docs.appian.com/suite/help/26.9/Grid.html?t=1', title: 'Read-Only Grid' } }] };
+  const stub = makeStub([`\`\`\`json\n${VALID_JSON}\n\`\`\``]);
+  const getClient = () => ({ models: { generateContent: async (req) => ({ ...(await stub.getClient().models.generateContent(req)), candidates: [{ groundingMetadata }] }) } });
+  const aiService = createAiService(fixture.configModule, { getClient });
+  try {
+    const res = await aiService.generate({ parts: [{ text: 'Configura a!gridField' }] }, { withMeta: true });
+    assert.equal(res.meta.urlExtractionStatus, 'none');
+    assert.equal(res.meta.geminiTrace.appianVersion, 'auto');
+    assert.equal(res.meta.geminiTrace.usedGoogleSearchFallback, false);
+    assert.equal(res.meta.geminiTrace.grounding.mode, 'official_search_restricted');
+    assert.equal(res.meta.geminiTrace.grounding.sources[0].url, 'https://docs.appian.com/suite/help/26.9/Grid.html');
+    assert.deepEqual(stub.calls[0].config.tools, [{ googleSearch: {} }]);
+    assert.equal('responseJsonSchema' in stub.calls[0].config, false);
+    assert.equal('responseMimeType' in stub.calls[0].config, false);
+  } finally {
+    fixture.cleanup();
+  }
+});

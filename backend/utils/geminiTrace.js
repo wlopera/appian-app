@@ -1,4 +1,5 @@
 const { buildGenerateConfig } = require('../services/aiInstructions');
+const { buildGroundingTrace } = require('./groundingHelper');
 
 const URL_PATTERN = /https?:\/\/[^\s"'<>)\]]+/gi;
 const DEFAULT_TRACE_CONFIG = { enabled: true, maxPartChars: 20000, maxSystemInstructionChars: 12000 };
@@ -50,7 +51,7 @@ function isTraceEnabled(traceConfig) {
   return (traceConfig || DEFAULT_TRACE_CONFIG).enabled !== false;
 }
 
-function buildGeminiTrace({ currentConfig, generateConfig, payload, traceConfig, attempts = 1, durationMs = 0, fromCache = false }) {
+function buildGeminiTrace({ currentConfig, generateConfig, payload, traceConfig, attempts = 1, durationMs = 0, fromCache = false, response = null }) {
   const cfg = traceConfig || DEFAULT_TRACE_CONFIG;
   if (!isTraceEnabled(cfg)) return null;
   const safeConfig = generateConfig || {};
@@ -59,16 +60,17 @@ function buildGeminiTrace({ currentConfig, generateConfig, payload, traceConfig,
   return {
     timestamp: new Date().toISOString(),
     model: currentConfig.aiModel,
-    appianVersion: currentConfig.appianVersion,
+    appianVersion: currentConfig.appianVersion || 'auto',
     temperature: typeof safeConfig.temperature === 'number' ? safeConfig.temperature : 0.1,
     mode: safePayload.mode === 'debug' ? 'debug' : 'generate',
     usedAutoTxt: Boolean(safePayload.usedAutoTxt),
     urlExtractionStatus: safePayload.urlExtractionStatus || 'none',
-    usedGoogleSearchFallback: Boolean(usedTools || safePayload.urlFallbackRequired),
+    usedGoogleSearchFallback: Boolean(safePayload.urlFallbackRequired || (usedTools && safePayload.urlExtractionStatus === 'fallback_search')),
     fromCache: Boolean(fromCache),
     attempts: Number(attempts) || 0,
     durationMs: Math.max(0, Math.round(Number(durationMs) || 0)),
     systemInstruction: truncateText(safeConfig.systemInstruction, cfg.maxSystemInstructionChars),
+    grounding: buildGroundingTrace({ currentConfig, generateConfig: safeConfig, payload: safePayload, response }),
     parts: sanitizeTraceParts(safePayload.parts, cfg.maxPartChars),
   };
 }

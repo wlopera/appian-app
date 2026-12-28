@@ -1,6 +1,6 @@
 const fs = require('node:fs');
 const path = require('node:path');
-const { validateConfigPatch } = require('./configValidator');
+const { DEFAULT_OFFICIAL_DOCS, validateConfigPatch } = require('./configValidator');
 
 class ConfigModule {
   constructor(options = {}) {
@@ -29,14 +29,34 @@ class ConfigModule {
     }
   }
 
-  getConfig() {
+  getOfficialDocsConfig() {
+    const raw = this.settings.officialDocs;
+    const src = raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : {};
     return {
-      appianVersion: this.settings.appianVersion || '26.9',
+      enabled: typeof src.enabled === 'boolean' ? src.enabled : DEFAULT_OFFICIAL_DOCS.enabled,
+      restrictToAllowedDomains: typeof src.restrictToAllowedDomains === 'boolean'
+        ? src.restrictToAllowedDomains : DEFAULT_OFFICIAL_DOCS.restrictToAllowedDomains,
+      allowedDomains: Array.isArray(src.allowedDomains)
+        ? [...src.allowedDomains] : [...DEFAULT_OFFICIAL_DOCS.allowedDomains],
+      docPathSegment: typeof src.docPathSegment === 'string' && src.docPathSegment.trim()
+        ? src.docPathSegment.trim() : DEFAULT_OFFICIAL_DOCS.docPathSegment,
+      fallbackToAnyVersion: typeof src.fallbackToAnyVersion === 'boolean'
+        ? src.fallbackToAnyVersion : DEFAULT_OFFICIAL_DOCS.fallbackToAnyVersion,
+    };
+  }
+
+  getConfig() {
+    const version = typeof this.settings.appianVersion === 'string'
+      ? this.settings.appianVersion.trim()
+      : '';
+    return {
+      appianVersion: version || null,
       maxRequestsPerMinute: this.settings.maxRequestsPerMinute,
       autoTxtLineThreshold: this.settings.autoTxtLineThreshold,
       aiModel: this.settings.aiModel,
       apiKeyOverride: null,
       ttsRate: this.settings.ttsRate,
+      officialDocs: this.getOfficialDocsConfig(),
     };
   }
 
@@ -80,6 +100,7 @@ class ConfigModule {
       maxRedirects: this.settings.urlMaxRedirects,
       minContentChars: this.settings.urlMinContentChars,
       allowedContentTypes: this.settings.urlAllowedContentTypes,
+      officialDocs: this.getOfficialDocsConfig(),
     };
   }
 

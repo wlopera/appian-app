@@ -56,20 +56,12 @@ export const THEME = Object.freeze({
 });
 
 export const QUICK_PROMPTS = Object.freeze([
-  Object.freeze({
-    id: 'paginated-grid',
-    label: 'Crear grid paginado',
-    prompt: 'Crea un a!gridField paginado en Appian SAIL usando a!localVariables(), a!pagingInfo() y property() para acceso seguro.',
-  }),
-  Object.freeze({
-    id: 'diagnose-error',
-    label: 'Diagnosticar error',
-    prompt: 'Diagnostica el siguiente error de Appian SAIL, explica la causa raíz y entrega el código corregido:\n\n',
-  }),
+  Object.freeze({ id: 'paginated-grid', label: 'Crear grid paginado', prompt: 'Crea un a!gridField paginado en Appian SAIL usando a!localVariables(), a!pagingInfo() y property() para acceso seguro.' }),
+  Object.freeze({ id: 'diagnose-error', label: 'Diagnosticar error', prompt: 'Diagnostica el siguiente error de Appian SAIL, explica la causa raíz y entrega el código corregido:\n\n' }),
 ]);
 
 export const APPIAN_VERSIONS = Object.freeze([
-  '26.9', '26.3', '26.2', '26.1', '25.4', '25.3', '25.2', '25.1', '24.4',
+  '26.12', '26.9', '26.3', '26.2', '26.1', '25.4', '25.3', '25.2', '25.1', '24.4',
 ]);
 
 export const GEMINI_MODELS = Object.freeze([
@@ -99,21 +91,27 @@ export const PROCESS_MODES = Object.freeze({
 });
 
 export const URL_STATUS_BADGES = Object.freeze({
-  extracted: Object.freeze({
-    label: 'URL extraída',
-    tone: 'info',
-    title: 'El contenido de la URL se extrajo y envió como contexto.',
-  }),
-  fallback_search: Object.freeze({
-    label: 'URL vía búsqueda web',
-    tone: 'warning',
-    title: 'No se pudo leer la URL directamente; se usó respaldo googleSearch.',
-  }),
-  failed: Object.freeze({
-    label: 'URL omitida (seguridad)',
-    tone: 'error',
-    title: 'La URL fue bloqueada por política anti-SSRF o no pudo procesarse.',
-  }),
+  extracted: Object.freeze({ label: 'URL extraída', tone: 'info', title: 'El contenido de la URL se extrajo y envió como contexto.' }),
+  fallback_search: Object.freeze({ label: 'URL vía búsqueda web', tone: 'warning', title: 'No se pudo leer la URL directamente; se usó respaldo googleSearch.' }),
+  failed: Object.freeze({ label: 'URL omitida (seguridad)', tone: 'error', title: 'La URL fue bloqueada por política anti-SSRF o no pudo procesarse.' }),
+});
+
+export const OFFICIAL_DOCS_DEFAULTS = Object.freeze({
+  enabled: true,
+  restrictToAllowedDomains: true,
+  allowedDomains: Object.freeze(['https://docs.appian.com', 'https://community.appian.com']),
+  docPathSegment: '/suite/help/',
+  fallbackToAnyVersion: true,
+  maxAllowedDomains: 20,
+  docPathSegmentMaxLength: 120,
+  appianVersionMaxLength: 20,
+});
+
+export const GROUNDING_MODE_LABELS = Object.freeze({
+  official_search_restricted: 'Docs Oficiales Estricto',
+  official_search_open: 'Docs Oficiales + Abierto',
+  official_url: 'URL Oficial',
+  model_only: 'Solo Modelo',
 });
 
 export const HISTORY_UI = Object.freeze({

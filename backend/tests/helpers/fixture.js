@@ -12,6 +12,7 @@ const CANONICAL_KEYS = [
   'aiModel',
   'apiKeyOverride',
   'ttsRate',
+  'officialDocs',
 ];
 
 function createFixture(options = {}) {

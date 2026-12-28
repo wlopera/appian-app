@@ -1,7 +1,7 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const { createAiService, AiProviderError } = require('../services/aiService');
-const { createPayloadCache, computeFingerprint } = require('../utils/payloadCache');
+const { createPayloadCache, computeFingerprint, buildPayloadFingerprint } = require('../utils/payloadCache');
 const { createFixture } = require('./helpers/fixture');
 
 const VALID = {
@@ -102,6 +102,34 @@ test('caché incluye aiModel y appianVersion en la huella para evitar respuestas
     await aiService.generate(payload);
     assert.equal(stub.calls.length, 3);
     assert.deepEqual(aiService.cache.stats(), { hits: 0, misses: 3, size: 3 });
+  } finally {
+    fixture.cleanup();
+  }
+});
+
+test('huella normaliza appianVersion opcional y separa cambios en officialDocs', async () => {
+  const fixture = createFixture();
+  const stub = makeClient([JSON.stringify(VALID)]);
+  const aiService = createAiService(fixture.configModule, { getClient: stub.getClient });
+  const payload = { parts: [{ text: 'Explica a!gridField' }] };
+  const baseCfg = fixture.configModule.getConfig();
+  const autoKey = buildPayloadFingerprint(payload, { ...baseCfg, appianVersion: null });
+  assert.notEqual(autoKey, buildPayloadFingerprint(payload, { ...baseCfg, appianVersion: '26.9' }));
+  assert.equal(autoKey, buildPayloadFingerprint(payload, { ...baseCfg, appianVersion: '' }));
+  assert.equal(autoKey, buildPayloadFingerprint(payload, { ...baseCfg, appianVersion: undefined }));
+  try {
+    await aiService.generate(payload);
+    const patches = [
+      { enabled: false }, { restrictToAllowedDomains: false },
+      { allowedDomains: ['https://docs.appian.com'] }, { docPathSegment: '/help/' },
+      { fallbackToAnyVersion: false },
+    ];
+    for (const officialDocs of patches) {
+      fixture.configModule.updateConfig({ officialDocs });
+      await aiService.generate(payload);
+    }
+    assert.equal(stub.calls.length, 6);
+    assert.deepEqual(aiService.cache.stats(), { hits: 0, misses: 6, size: 6 });
   } finally {
     fixture.cleanup();
   }

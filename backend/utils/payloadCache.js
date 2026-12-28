@@ -5,10 +5,26 @@ function computeFingerprint(parts) {
   return crypto.createHash('sha256').update(serialized).digest('hex');
 }
 
+function normalizeOfficialDocsForKey(officialDocs) {
+  if (!officialDocs || typeof officialDocs !== 'object' || Array.isArray(officialDocs)) return null;
+  const domains = Array.isArray(officialDocs.allowedDomains)
+    ? [...officialDocs.allowedDomains].sort()
+    : [];
+  return {
+    enabled: Boolean(officialDocs.enabled),
+    restrictToAllowedDomains: Boolean(officialDocs.restrictToAllowedDomains),
+    allowedDomains: domains,
+    docPathSegment: officialDocs.docPathSegment || null,
+    fallbackToAnyVersion: Boolean(officialDocs.fallbackToAnyVersion),
+  };
+}
+
 function buildPayloadFingerprint(payload = {}, config = {}) {
+  const version = typeof config.appianVersion === 'string' ? config.appianVersion.trim() : '';
   return computeFingerprint({
     aiModel: config.aiModel || null,
-    appianVersion: config.appianVersion || null,
+    appianVersion: version || 'auto',
+    officialDocs: normalizeOfficialDocsForKey(config.officialDocs),
     mode: payload.mode || 'generate',
     previousCode: payload.mode === 'debug' ? (payload.previousCode || null) : null,
     parts: payload.parts || [],

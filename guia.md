@@ -43,7 +43,7 @@ Una vez aprobado el alcance, ejecuta una actualización documental quirúrgica:
 
 ```text
 Alcance aprobado. Antes de escribir código:
-- Actualiza lo revisado y las fases a desarrollar en `plan/PROJECT_SPEC_aprobado.md`
+- Actualiza lo revisado y las fases a desarrollar en `plan/SPEC_OFFICIAL_DOCS_GROUNDING.md`
 1. Actualiza únicamente las secciones afectadas de `archivos.md` con los nuevos módulos, eventos y contratos.
 2. Solo si hay invariantes o procedimientos repetibles nuevos, crea una skill en `.agents/skills/<nombre>/SKILL.md`.
 3. No modifiques `rules.md`, `AGENTS.md` ni `agente.md` salvo que haya una regla nueva estrictamente necesaria.

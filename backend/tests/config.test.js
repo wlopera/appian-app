@@ -28,6 +28,7 @@ test('GET /api/config cumple el contrato canónico y no expone secretos', async 
     assert.equal(body.autoTxtLineThreshold, defaults.autoTxtLineThreshold);
     assert.equal(body.aiModel, defaults.aiModel);
     assert.equal(body.ttsRate, defaults.ttsRate);
+    assert.deepEqual(body.officialDocs, defaults.officialDocs);
   } finally {
     await server.close();
     fixture.cleanup();
@@ -47,7 +48,9 @@ test('PUT /api/config actualiza en caliente y persiste en disco', async () => {
     };
     const response = await putConfig(server.baseUrl, patch);
     assert.equal(response.status, 200);
-    assert.deepEqual(await response.json(), { ...patch, apiKeyOverride: null });
+    assert.deepEqual(await response.json(), {
+      ...patch, apiKeyOverride: null, officialDocs: defaults.officialDocs,
+    });
     const reloaded = new ConfigModule({
       configPath: fixture.configPath,
       secretsPath: fixture.secretsPath,
@@ -90,7 +93,17 @@ test('PUT /api/config rechaza parámetros inválidos con HTTP 400', async () => 
   const fixture = createFixture();
   const server = await startServer(fixture.app);
   try {
-    const cases = [{ maxRequestsPerMinute: 0 }, { ttsRate: 'rapido' }, { desconocido: 1 }, []];
+    const cases = [
+      { maxRequestsPerMinute: 0 }, { ttsRate: 'rapido' }, { desconocido: 1 }, [],
+      { appianVersion: 'x'.repeat(21) }, { appianVersion: '26 9' },
+      { officialDocs: { enabled: 'si' } },
+      { officialDocs: { docPathSegment: 'suite/help/' } },
+      { officialDocs: { allowedDomains: ['http://docs.appian.com'] } },
+      { officialDocs: { allowedDomains: ['https://user:pass@docs.appian.com'] } },
+      { officialDocs: { allowedDomains: ['https://docs.appian.com/foo'] } },
+      { officialDocs: { enabled: true, restrictToAllowedDomains: true, allowedDomains: [] } },
+      { officialDocs: { extra: true } },
+    ];
     for (const payload of cases) {
       const response = await putConfig(server.baseUrl, payload);
       assert.equal(response.status, 400);
@@ -98,6 +111,31 @@ test('PUT /api/config rechaza parámetros inválidos con HTTP 400', async () => 
       assert.equal(body.status, 'invalid_config');
       assert.equal(typeof body.message, 'string');
     }
+  } finally {
+    await server.close();
+    fixture.cleanup();
+  }
+});
+
+test('appianVersion es opcional y officialDocs se normaliza con fallback seguro', async () => {
+  const fixture = createFixture();
+  const server = await startServer(fixture.app);
+  try {
+    const resEmpty = await putConfig(server.baseUrl, { appianVersion: '' });
+    assert.equal((await resEmpty.json()).appianVersion, null);
+    const resDocs = await putConfig(server.baseUrl, {
+      appianVersion: null,
+      officialDocs: { allowedDomains: ['https://docs.appian.com/', 'https://docs.appian.com'] },
+    });
+    const body = await resDocs.json();
+    assert.equal(body.appianVersion, null);
+    assert.deepEqual(body.officialDocs.allowedDomains, ['https://docs.appian.com']);
+    const raw = JSON.parse(fs.readFileSync(fixture.configPath, 'utf8'));
+    delete raw.officialDocs;
+    fs.writeFileSync(fixture.configPath, JSON.stringify(raw, null, 2), 'utf8');
+    const reloaded = new ConfigModule({ configPath: fixture.configPath, secretsPath: fixture.secretsPath });
+    assert.equal(reloaded.getConfig().appianVersion, null);
+    assert.deepEqual(reloaded.getConfig().officialDocs, defaults.officialDocs);
   } finally {
     await server.close();
     fixture.cleanup();

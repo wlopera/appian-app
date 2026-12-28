@@ -6,16 +6,12 @@ const { SUCCESS, postProcess } = require('./helpers/processForm');
 
 function makeStub(responses) {
   let index = 0;
-  return () => ({
-    models: {
-      generateContent: async () => {
-        const next = responses[Math.min(index, responses.length - 1)];
-        index += 1;
-        if (next instanceof Error) throw next;
-        return { text: next };
-      },
-    },
-  });
+  return () => ({ models: { generateContent: async () => {
+    const next = responses[Math.min(index, responses.length - 1)];
+    index += 1;
+    if (next instanceof Error) throw next;
+    return { text: next };
+  } } });
 }
 
 test('sanitizeTraceParts elimina queries, trunca texto y omite base64 crudo', () => {
@@ -53,10 +49,8 @@ test('POST /api/process genera traza en generate con imagen sin filtrar secretos
     assert.ok(trace.systemInstruction.includes('Appian'));
     assert.deepEqual(trace.parts[1], { kind: 'image', mimeType: 'image/png', bytes: imgBytes.length, base64Length: imgBytes.toString('base64').length });
   } finally {
-    if (prevKey === undefined) delete process.env.GEMINI_API_KEY;
-    else process.env.GEMINI_API_KEY = prevKey;
-    await server.close();
-    fixture.cleanup();
+    if (prevKey === undefined) delete process.env.GEMINI_API_KEY; else process.env.GEMINI_API_KEY = prevKey;
+    await server.close(); fixture.cleanup();
   }
 });
 
@@ -126,6 +120,28 @@ test('POST /api/process incluye meta.geminiTrace sanitizado en fallos 400, 429, 
   } finally {
     if (prevKey === undefined) delete process.env.GEMINI_API_KEY;
     else process.env.GEMINI_API_KEY = prevKey;
+    await server.close();
+    fixture.cleanup();
+  }
+});
+
+test('POST /api/process incluye grounding y appianVersion auto sin query en fuentes', async () => {
+  const meta = { groundingChunks: [{ web: { uri: 'https://docs.appian.com/suite/help/26.12/Grid.html?x=secret', title: 'Read-Only Grid' } }] };
+  const getClient = () => ({ models: { generateContent: async () => ({ text: JSON.stringify(SUCCESS), candidates: [{ groundingMetadata: meta }] }) } });
+  const fixture = createFixture({ aiServiceOptions: { getClient }, urlExtractor: async (url) => ({ ok: true, blocked: false, url, content: 'Docs Appian.' }) });
+  fixture.configModule.updateConfig({ appianVersion: '' });
+  const server = await startServer(fixture.app);
+  try {
+    const pro = await (await postProcess(server.baseUrl, { prompt: 'Ejemplo con a!gridField' })).json();
+    assert.equal(pro.meta.urlExtractionStatus, 'none');
+    assert.equal(pro.meta.geminiTrace.appianVersion, 'auto');
+    assert.equal(pro.meta.geminiTrace.usedGoogleSearchFallback, false);
+    assert.equal(pro.meta.geminiTrace.grounding.mode, 'official_search_restricted');
+    assert.equal(pro.meta.geminiTrace.grounding.sources[0].url, 'https://docs.appian.com/suite/help/26.12/Grid.html');
+    const urlRes = await (await postProcess(server.baseUrl, { prompt: 'Lee https://docs.appian.com/suite/help/26.9/Card.html?s=1' })).json();
+    assert.equal(urlRes.meta.geminiTrace.grounding.mode, 'official_url');
+    assert.equal(urlRes.meta.geminiTrace.grounding.sources[0].docVersion, '26.9');
+  } finally {
     await server.close();
     fixture.cleanup();
   }

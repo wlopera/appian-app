@@ -67,21 +67,20 @@ test('normalizePayload rechaza mode inválido y previousCode faltante o excedido
   }
 });
 
-test('buildGenerateConfig inyecta reglas debug sin romper schema ni fallback googleSearch', () => {
+test('buildGenerateConfig inyecta reglas debug y respeta officialDocs', () => {
   const fixture = createFixture();
   const cfg = fixture.configModule.getConfig();
+  const noDocs = { ...cfg, officialDocs: { ...cfg.officialDocs, enabled: false } };
   try {
-    const genCfg = buildGenerateConfig(cfg, { mode: 'generate' });
-    assert.equal(genCfg.systemInstruction.includes('CODIGO_SAIL_PREVIO'), false);
-    assert.ok(genCfg.responseJsonSchema);
-    const dbgCfg = buildGenerateConfig(cfg, { mode: 'debug', previousCode: 'a!textField()' });
-    assert.ok(dbgCfg.systemInstruction.includes('CODIGO_SAIL_PREVIO'));
-    assert.ok(dbgCfg.systemInstruction.includes(`Appian ${cfg.appianVersion}`));
-    assert.ok(dbgCfg.responseJsonSchema);
-    const combo = buildGenerateConfig(cfg, { mode: 'debug', previousCode: 'a!textField()', urlFallbackRequired: true });
-    assert.ok(combo.systemInstruction.includes('CODIGO_SAIL_PREVIO') && combo.systemInstruction.includes('googleSearch'));
-    assert.deepEqual(combo.tools, [{ googleSearch: {} }]);
-    assert.equal('responseJsonSchema' in combo, false);
+    assert.equal(buildGenerateConfig(cfg, { mode: 'generate' }).systemInstruction.includes('CODIGO_SAIL_PREVIO'), false);
+    const dbgNoSearch = buildGenerateConfig(noDocs, { mode: 'debug', previousCode: 'a!textField()' });
+    assert.ok(dbgNoSearch.systemInstruction.includes('CODIGO_SAIL_PREVIO'));
+    assert.ok(dbgNoSearch.systemInstruction.includes(`Appian ${cfg.appianVersion}`));
+    assert.ok(dbgNoSearch.responseJsonSchema);
+    const dbgSearch = buildGenerateConfig(cfg, { mode: 'debug', previousCode: 'a!textField()' });
+    assert.ok(dbgSearch.systemInstruction.includes('CODIGO_SAIL_PREVIO') && dbgSearch.systemInstruction.includes('googleSearch'));
+    assert.deepEqual(dbgSearch.tools, [{ googleSearch: {} }]);
+    assert.equal('responseJsonSchema' in dbgSearch, false);
   } finally {
     fixture.cleanup();
   }

@@ -115,7 +115,7 @@ function createAiRoutes({ configModule, rateLimiter, aiService, urlExtractor = e
   router.put('/api/config', (req, res) => {
     try {
       const updated = configModule.updateConfig(req.body);
-      addLog('INFO', 'CONFIG', `Ajustes guardados (Modelo: ${updated.aiModel}, Appian: ${updated.appianVersion})`);
+      addLog('INFO', 'CONFIG', `Ajustes guardados (Modelo: ${updated.aiModel}, Appian: ${updated.appianVersion || 'auto'})`);
       return res.json(updated);
     } catch (error) {
       addLog('WARN', 'CONFIG', error.message);

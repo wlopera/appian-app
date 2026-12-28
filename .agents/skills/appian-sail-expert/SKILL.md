@@ -7,7 +7,7 @@ description: Reglas de generación y diagnóstico Appian SAIL sincronizadas con 
 
 Aplica estos invariantes al tocar `backend/services/aiInstructions.js`, `backend/utils/sailValidator.js` o prompts SAIL:
 
-1. **Compatibilidad parametrizada:** usa únicamente funciones, componentes y parámetros oficiales válidos para `appianVersion` (leída de `backend/config/appConfig.json`). Prohibido inventar funciones de JS, React, Python o no documentadas.
+1. **Compatibilidad parametrizada:** `appianVersion` es opcional (leída de `backend/config/appConfig.json`); si está definida, usa únicamente funciones, componentes y parámetros oficiales compatibles con esa versión, y si es `null`/vacía, genera SAIL moderno estándar (24.x–26.x: `a!localVariables`, `a!forEach`, `recordType!`, evitando `todatasubset()` sobre `a!queryRecordType()`). Prohibido inventar parámetros o funciones de JS, React, Python o no confirmadas en las fuentes recuperadas.
 2. **Estándar SAIL moderno:**
    - Usa `a!localVariables()` y nunca los obsoletos `load()` o `with()`.
    - Prefija variables locales con `local!` y rule inputs con `ri!`.

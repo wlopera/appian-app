@@ -66,7 +66,10 @@
     "minTtsRate": 0.5,
     "maxTtsRate": 2,
     "aiModelMaxLength": 120,
-    "apiKeyMaxLength": 512
+    "apiKeyMaxLength": 512,
+    "appianVersionMaxLength": 20,
+    "docPathSegmentMaxLength": 120,
+    "maxAllowedDomains": 20
   },
   "urlFetchTimeoutMs": 5000,
   "urlMaxBytes": 1048576,
@@ -81,5 +84,15 @@
     "enabled": true,
     "maxPartChars": 20000,
     "maxSystemInstructionChars": 12000
+  },
+  "officialDocs": {
+    "enabled": true,
+    "restrictToAllowedDomains": true,
+    "allowedDomains": [
+      "https://docs.appian.com",
+      "https://community.appian.com"
+    ],
+    "docPathSegment": "/suite/help/",
+    "fallbackToAnyVersion": true
   }
 }

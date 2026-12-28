@@ -2,6 +2,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { validatePublicUrl } = require('../utils/urlSecurity');
 const { cleanHtml, cleanPlainText } = require('../utils/htmlCleaner');
+const { isAppianDocsUrl, cleanAppianDocHtml } = require('../utils/appianDocCleaner');
 
 const DEFAULT_CONFIG_PATH = path.join(__dirname, '..', 'config', 'appConfig.json');
 const REDIRECT_STATUSES = new Set([301, 302, 303, 307, 308]);
@@ -15,12 +16,14 @@ function loadDefaultUrlConfig() {
     maxRedirects: settings.urlMaxRedirects,
     minContentChars: settings.urlMinContentChars,
     allowedContentTypes: settings.urlAllowedContentTypes,
+    officialDocs: settings.officialDocs,
   };
 }
 
 function mergeUrlConfig(options = {}) {
   const base = loadDefaultUrlConfig();
-  return { ...base, ...(options.config || {}) };
+  const extra = options.config || {};
+  return { ...base, ...extra, officialDocs: options.officialDocs || extra.officialDocs || base.officialDocs };
 }
 
 function parseMimeType(header) {
@@ -114,13 +117,14 @@ async function processResponse(response, finalUrl, config) {
   }
   const read = await readLimitedText(response, config.maxBytes);
   if (!read.ok) return { ok: false, blocked: false, reason: read.reason };
+  const isOfficialDoc = mimeType !== 'text/plain' && isAppianDocsUrl(finalUrl, config.officialDocs);
   const content = mimeType === 'text/plain'
     ? cleanPlainText(read.text, config.maxChars)
-    : cleanHtml(read.text, config.maxChars);
+    : (isOfficialDoc ? cleanAppianDocHtml(read.text, config.maxChars) : cleanHtml(read.text, config.maxChars));
   if (content.length < config.minContentChars) {
     return { ok: false, blocked: false, reason: 'empty_content' };
   }
-  return { ok: true, blocked: false, url: finalUrl, content, contentType: mimeType };
+  return { ok: true, blocked: false, url: finalUrl, content, contentType: mimeType, isOfficialDoc };
 }
 
 async function extractUrlContent(rawUrl, options = {}) {

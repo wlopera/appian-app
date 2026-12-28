@@ -76,7 +76,7 @@ function formatRequestMeta(cfg, payload) {
   const hasImage = payload.parts.some((p) => p.inlineData) ? 'Sí' : 'No';
   const mode = payload.usedAutoTxt ? 'Auto-TXT' : 'Texto';
   const flow = payload.mode === 'debug' ? 'debug' : 'generate';
-  return `Modelo: ${cfg.aiModel} | Appian: v${cfg.appianVersion} | Temp: 0.1 | Modo: ${mode} | Flujo: ${flow} | URL: ${payload.urlExtractionStatus || 'none'} | Imagen: ${hasImage} | Partes: ${payload.parts.length}`;
+  return `Modelo: ${cfg.aiModel} | Appian: ${cfg.appianVersion ? `v${cfg.appianVersion}` : 'auto'} | Temp: 0.1 | Modo: ${mode} | Flujo: ${flow} | URL: ${payload.urlExtractionStatus || 'none'} | Imagen: ${hasImage} | Partes: ${payload.parts.length}`;
 }
 
 function createAiService(configModule, options = {}) {
@@ -88,7 +88,7 @@ function createAiService(configModule, options = {}) {
   const cacheKey = (payload) => buildPayloadFingerprint(payload, configModule.getConfig());
   const traceOf = (payload, st, t0) => buildGeminiTrace({
     currentConfig: st.currentConfig, generateConfig: st.generateConfig, payload,
-    traceConfig: configModule.getTraceConfig(), attempts: st.attempts, durationMs: Date.now() - t0, fromCache: false,
+    traceConfig: configModule.getTraceConfig(), attempts: st.attempts, durationMs: Date.now() - t0, fromCache: false, response: st.response,
   });
 
   function getCached(payload) {
@@ -101,15 +101,17 @@ function createAiService(configModule, options = {}) {
   async function singleAttempt(payload, state) {
     state.currentConfig = configModule.getConfig();
     state.generateConfig = buildGenerateConfig(state.currentConfig, payload);
+    state.response = null;
     const apiKey = configModule.getApiKey();
     if (!apiKey) throw new AiProviderError(configModule.getAiConfig().providerUnavailableStatus, MISSING_KEY_MESSAGE);
     const meta = formatRequestMeta(state.currentConfig, payload);
     addLog('INFO', 'GEMINI_REQ', 'Enviando petición a Gemini', meta);
-    if (payload.urlFallbackRequired) addLog('INFO', 'GOOGLE_SEARCH', 'Activando fallback googleSearch en Gemini', meta);
+    if (Array.isArray(state.generateConfig.tools) && state.generateConfig.tools.length > 0) addLog('INFO', 'GOOGLE_SEARCH', payload.urlFallbackRequired ? 'Activando fallback googleSearch en Gemini' : 'Activando grounding googleSearch en Gemini', meta);
     state.attempts += 1;
     const response = await getClient(apiKey).models.generateContent({
       model: state.currentConfig.aiModel, contents: payload.parts, config: state.generateConfig,
     });
+    state.response = response;
     return parseStructuredResponse(response && response.text, configModule.getSailConfig());
   }
 

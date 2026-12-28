@@ -103,6 +103,7 @@ function attachUrlExtraction(payload, extraction) {
     const sourceUrl = extraction.url || payload.detectedUrl;
     return {
       ...payload,
+      extractedUrl: sourceUrl,
       parts: [...payload.parts, formatExtractedUrlPart(sourceUrl, extraction.content)],
       urlFallbackRequired: false,
       urlExtractionStatus: URL_EXTRACTION_STATUS.EXTRACTED,
